@@ -155,15 +155,15 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   // -----------------------------------------------------------------
   // Splitter & Scripture Table Vertical Drag Resizing State
   // -----------------------------------------------------------------
-  const DEFAULT_UPPER_HEIGHT = 320;
-  const MIN_UPPER_HEIGHT = 160;
+  const DEFAULT_UPPER_HEIGHT = 460;
+  const MIN_UPPER_HEIGHT = 280;
 
   const [upperTierHeight, setUpperTierHeight] = useState<number>(() => {
     try {
-      const saved = localStorage.getItem("easypresenter_ew_upper_height");
+      const saved = localStorage.getItem("easypresenter_ew_upper_height_v2");
       if (saved) {
         const val = parseInt(saved, 10);
-        if (!isNaN(val) && val >= 120 && val <= 1200) {
+        if (!isNaN(val) && val >= MIN_UPPER_HEIGHT && val <= 1200) {
           return val;
         }
       }
@@ -195,8 +195,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             : moveEvent.clientY;
         const deltaY = currentY - dragStartYRef.current;
         const maxUpperHeight = Math.max(
-          480,
-          (typeof window !== "undefined" ? window.innerHeight : 800) - 200,
+          540,
+          (typeof window !== "undefined" ? window.innerHeight : 860) - 180,
         );
         const nextHeight = Math.min(
           Math.max(MIN_UPPER_HEIGHT, dragStartHeightRef.current + deltaY),
@@ -212,7 +212,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           setUpperTierHeight((currentHeight) => {
             try {
               localStorage.setItem(
-                "easypresenter_ew_upper_height",
+                "easypresenter_ew_upper_height_v2",
                 String(currentHeight),
               );
             } catch {
@@ -239,7 +239,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     setUpperTierHeight(DEFAULT_UPPER_HEIGHT);
     try {
       localStorage.setItem(
-        "easypresenter_ew_upper_height",
+        "easypresenter_ew_upper_height_v2",
         String(DEFAULT_UPPER_HEIGHT),
       );
     } catch {
@@ -599,6 +599,94 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     return {
       citation: fallbackTitle,
       body: slideText.replace(/^[“"']+|[”"']+$/g, '').trim(),
+    };
+  };
+
+  // Refs & Auto-scroll for Preview and Live Scrollable Text Views (EasyWorship UI top section)
+  const previewTextScrollRef = useRef<HTMLDivElement | null>(null);
+  const liveTextScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = previewTextScrollRef.current;
+    if (!container) return;
+    const activeRow = container.querySelector<HTMLElement>(
+      '[data-active-slide="true"]',
+    );
+    if (!activeRow) return;
+    const containerHeight = container.clientHeight;
+    const rowTop = activeRow.offsetTop;
+    const rowHeight = activeRow.offsetHeight;
+    const targetScrollTop = Math.max(
+      0,
+      rowTop - containerHeight / 2 + rowHeight / 2,
+    );
+    container.scrollTo({ top: targetScrollTop, behavior: "smooth" });
+  }, [previewItem.cur, previewItem.id, previewItem.title, previewItem.lines]);
+
+  useEffect(() => {
+    const container = liveTextScrollRef.current;
+    if (!container) return;
+    const activeRow = container.querySelector<HTMLElement>(
+      '[data-active-slide="true"]',
+    );
+    if (!activeRow) return;
+    const containerHeight = container.clientHeight;
+    const rowTop = activeRow.offsetTop;
+    const rowHeight = activeRow.offsetHeight;
+    const targetScrollTop = Math.max(
+      0,
+      rowTop - containerHeight / 2 + rowHeight / 2,
+    );
+    container.scrollTo({ top: targetScrollTop, behavior: "smooth" });
+  }, [state.cur, state.title, state.lines]);
+
+  // Format any slide line into a structured badge + readable text for the Preview & Live Scroll Views
+  const getScrollViewSlideItem = (
+    rawLine: string,
+    idx: number,
+    category: string,
+    fallbackTitle: string,
+  ): { badge: string; heading?: string; body: string } => {
+    const payload = parseSlidePayload(rawLine);
+    if (payload) {
+      if (payload.kind === "media") {
+        return {
+          badge:
+            payload.mediaType === "video"
+              ? `Video ${idx + 1}`
+              : `Image ${idx + 1}`,
+          heading: payload.heading,
+          body: payload.body || payload.heading || "Media item",
+        };
+      }
+      if (payload.kind === "presentation") {
+        const unit = payload.docType === "pptx" ? "Slide" : "Page";
+        const bodyText =
+          payload.bullets && payload.bullets.length > 0
+            ? payload.bullets
+                .map((b) => (b.startsWith("•") ? b : `• ${b}`))
+                .join("\n")
+            : payload.body || "";
+        return {
+          badge: `${unit} ${payload.pageNumber || idx + 1}`,
+          heading: payload.heading,
+          body: bodyText || payload.heading || `${unit} ${idx + 1}`,
+        };
+      }
+    }
+
+    if (category === "scripture") {
+      const { citation, body } = parseSlideReference(rawLine, fallbackTitle);
+      return {
+        badge: citation || `Verse ${idx + 1}`,
+        body: body || rawLine,
+      };
+    }
+
+    const { citation, body } = parseSlideReference(rawLine, "");
+    return {
+      badge: citation || `Slide ${idx + 1}`,
+      body: body || rawLine,
     };
   };
 
@@ -2046,7 +2134,10 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   // -----------------------------------------------------------------
   // 7. Send Preview to Live Output
   // -----------------------------------------------------------------
-  const handleGoLive = () => {
+  const handleGoLive = (overrideCurIdx?: number | React.MouseEvent) => {
+    const targetCurIdx =
+      typeof overrideCurIdx === "number" ? overrideCurIdx : previewItem.cur || 0;
+
     if (previewItem.category === "blank") {
       onSetLines("BLANK SCREEN", "", [""], "custom");
       onJumpTo(0);
@@ -2057,13 +2148,13 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         previewItem.lines,
         "scripture",
       );
-      onJumpTo(previewItem.cur || 0);
+      onJumpTo(targetCurIdx);
     } else if (
       previewItem.category === "song" ||
       previewItem.category === "hymn"
     ) {
       onSetLines(previewItem.title, "Worship", previewItem.lines, "song");
-      onJumpTo(previewItem.cur || 0);
+      onJumpTo(targetCurIdx);
     } else if (previewItem.category === "media") {
       const p = parseSlidePayload(previewItem.lines?.[0] || "");
       onSetLines(
@@ -2072,7 +2163,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         previewItem.lines,
         "media",
       );
-      onJumpTo(previewItem.cur || 0);
+      onJumpTo(targetCurIdx);
     } else if (previewItem.category === "presentation") {
       const p = parseSlidePayload(previewItem.lines?.[0] || "");
       const sub =
@@ -2082,7 +2173,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           ? "Word Document"
           : "PDF Document";
       onSetLines(previewItem.title, sub, previewItem.lines, "presentation");
-      onJumpTo(previewItem.cur || 0);
+      onJumpTo(targetCurIdx);
     } else {
       onSetLines(
         previewItem.title,
@@ -2090,7 +2181,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         previewItem.lines,
         previewItem.category as any,
       );
-      onJumpTo(previewItem.cur || 0);
+      onJumpTo(targetCurIdx);
     }
 
     if (state.liveState.isClearText) {
@@ -2988,6 +3079,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         <div
           style={{
             flex: 1,
+            minWidth: 0,
+            overflow: "hidden",
             borderRight: "1px solid rgba(255, 255, 255, 0.08)",
             display: "flex",
             flexDirection: "column",
@@ -3003,6 +3096,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
+              flexShrink: 0,
             }}
           >
             <span
@@ -3011,12 +3105,15 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 fontWeight: 800,
                 color: "#ffffff",
                 letterSpacing: "-0.01em",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
               }}
             >
               Preview - {previewItem.title || "BLANK SCREEN"}
             </span>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
               {/* Add Preview Item to Schedules */}
               <button
                 onClick={handleAddPreviewToSchedule}
@@ -3096,6 +3193,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: "10px",
+                  flexShrink: 0,
                 }}
               >
                 <button
@@ -3204,37 +3302,229 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             );
           })()}
 
+          {/* EasyWorship UI Top Section: Preview Text Scroll View */}
+          <div
+            ref={previewTextScrollRef}
+            style={{
+              flex: 1,
+              minHeight: "85px",
+              overflowY: "auto",
+              background: "#070b14",
+              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+              padding: "6px 8px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "4px",
+              position: "relative",
+            }}
+          >
+            {previewItem.category === "blank" ||
+            !previewItem.lines ||
+            previewItem.lines.length === 0 ||
+            (previewItem.lines.length === 1 && !previewItem.lines[0]?.trim()) ? (
+              <div
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#475569",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  fontStyle: "italic",
+                  textAlign: "center",
+                  padding: "12px",
+                }}
+              >
+                No preview text loaded — select an item from Schedule or below
+              </div>
+            ) : (
+              previewItem.lines.map((rawLine, idx) => {
+                const isSelected = (previewItem.cur || 0) === idx;
+                const { badge, heading, body } = getScrollViewSlideItem(
+                  rawLine,
+                  idx,
+                  previewItem.category,
+                  previewItem.title,
+                );
+
+                return (
+                  <div
+                    key={`preview-scroll-${idx}`}
+                    data-active-slide={isSelected ? "true" : "false"}
+                    onClick={() => {
+                      setPreviewItem((prev) => ({ ...prev, cur: idx }));
+                      if (activeVerseRange) {
+                        setSelectedVerseNumber(activeVerseRange.start + idx);
+                      }
+                      if (previewItem.category === "presentation") {
+                        setSelectedPresSlideIndex(idx);
+                      }
+                    }}
+                    onDoubleClick={() => {
+                      setPreviewItem((prev) => ({ ...prev, cur: idx }));
+                      if (activeVerseRange) {
+                        setSelectedVerseNumber(activeVerseRange.start + idx);
+                      }
+                      if (previewItem.category === "presentation") {
+                        setSelectedPresSlideIndex(idx);
+                      }
+                      handleGoLive(idx);
+                    }}
+                    title="Click to preview slide • Double-click to send Live"
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: "8px",
+                      padding: "6px 8px",
+                      borderRadius: "5px",
+                      background: isSelected
+                        ? "linear-gradient(90deg, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.06) 100%)"
+                        : "rgba(15, 23, 42, 0.65)",
+                      border: isSelected
+                        ? "1px solid rgba(56, 189, 248, 0.45)"
+                        : "1px solid rgba(255, 255, 255, 0.04)",
+                      borderLeft: isSelected
+                        ? "3px solid #38bdf8"
+                        : "3px solid rgba(100, 116, 139, 0.35)",
+                      cursor: "pointer",
+                      transition: "all 0.12s ease",
+                    }}
+                  >
+                    <div
+                      style={{
+                        minWidth: "68px",
+                        maxWidth: "110px",
+                        flexShrink: 0,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "2px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "9.5px",
+                          fontWeight: 800,
+                          color: isSelected ? "#38bdf8" : "#94a3b8",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.03em",
+                          lineHeight: 1.2,
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {badge}
+                      </span>
+                      {isSelected && (
+                        <span
+                          style={{
+                            fontSize: "8px",
+                            fontWeight: 800,
+                            color: "#090d16",
+                            background: "#38bdf8",
+                            padding: "1px 4px",
+                            borderRadius: "3px",
+                            alignSelf: "flex-start",
+                            letterSpacing: "0.04em",
+                          }}
+                        >
+                          PREVIEW
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: "11.5px",
+                        lineHeight: 1.4,
+                        color: isSelected ? "#ffffff" : "#cbd5e1",
+                        fontWeight: isSelected ? 600 : 500,
+                        whiteSpace: "pre-line",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {heading && heading !== body && (
+                        <div
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: 800,
+                            color: "#38bdf8",
+                            marginBottom: "2px",
+                          }}
+                        >
+                          {heading}
+                        </div>
+                      )}
+                      {body}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
           {/* Preview Output 16:9 Screen */}
           <div
             style={{
-              flex: 1,
+              flexShrink: 0,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              padding: "8px 12px",
+              padding: "6px 12px 8px",
               position: "relative",
+              background: "#090d16",
             }}
           >
             <div
               style={{
-                fontSize: "10px",
-                fontWeight: 700,
-                color: "#64748b",
+                width: "100%",
+                maxWidth: "330px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
                 marginBottom: "4px",
-                alignSelf: "flex-start",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
               }}
             >
-              Preview Output
+              <span
+                style={{
+                  fontSize: "10px",
+                  fontWeight: 700,
+                  color: "#64748b",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Preview Output
+              </span>
+              <span
+                style={{
+                  fontSize: "10px",
+                  color: "#64748b",
+                  fontWeight: 600,
+                }}
+              >
+                {(() => {
+                  const p = parseSlidePayload(
+                    previewItem.lines?.[previewItem.cur || 0] || "",
+                  );
+                  const label =
+                    p?.kind === "presentation" && p?.docType !== "pptx"
+                      ? "Page"
+                      : "Slide";
+                  return `${label} ${(previewItem.cur || 0) + 1} of ${
+                    previewItem.lines?.length || 1
+                  }`;
+                })()}
+              </span>
             </div>
 
             {/* 16:9 Monitor Screen */}
             <div
               style={{
                 width: "100%",
-                maxWidth: "420px",
+                maxWidth: "330px",
                 aspectRatio: "16 / 9",
                 background: "#000000",
                 border: "1px solid rgba(255, 255, 255, 0.12)",
@@ -3243,7 +3533,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                padding: "14px",
+                padding: "12px",
                 overflow: "hidden",
                 boxShadow: "0 8px 24px rgba(0, 0, 0, 0.8)",
                 textAlign: "center",
@@ -3472,28 +3762,6 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   );
                 })()}
             </div>
-
-            <div
-              style={{
-                fontSize: "10px",
-                color: "#64748b",
-                marginTop: "4px",
-                fontWeight: 600,
-              }}
-            >
-              {(() => {
-                const p = parseSlidePayload(
-                  previewItem.lines?.[previewItem.cur || 0] || "",
-                );
-                const label =
-                  p?.kind === "presentation" && p?.docType !== "pptx"
-                    ? "Page"
-                    : "Slide";
-                return `${label} ${(previewItem.cur || 0) + 1} of ${
-                  previewItem.lines?.length || 1
-                }`;
-              })()}
-            </div>
           </div>
         </div>
 
@@ -3503,6 +3771,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         <div
           style={{
             flex: 1,
+            minWidth: 0,
+            overflow: "hidden",
             display: "flex",
             flexDirection: "column",
             background: "#090d16",
@@ -3517,6 +3787,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
+              flexShrink: 0,
             }}
           >
             <span
@@ -3525,12 +3796,15 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 fontWeight: 800,
                 color: "#ffffff",
                 letterSpacing: "-0.01em",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
               }}
             >
               Live - {state.title || "BLANK SCREEN"}
             </span>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
               <span
                 style={{
                   display: "inline-block",
@@ -3585,6 +3859,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: "10px",
+                  flexShrink: 0,
                 }}
               >
                 <button
@@ -3693,37 +3968,226 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             );
           })()}
 
+          {/* EasyWorship UI Top Section: Live Text Scroll View */}
+          <div
+            ref={liveTextScrollRef}
+            style={{
+              flex: 1,
+              minHeight: "85px",
+              overflowY: "auto",
+              background: "#070b14",
+              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+              padding: "6px 8px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "4px",
+              position: "relative",
+            }}
+          >
+            {!state.lines ||
+            state.lines.length === 0 ||
+            (state.lines.length === 1 && !state.lines[0]?.trim()) ||
+            state.title === "BLANK SCREEN" ? (
+              <div
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#475569",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  fontStyle: "italic",
+                  textAlign: "center",
+                  padding: "12px",
+                }}
+              >
+                No live text currently broadcasting
+              </div>
+            ) : (
+              state.lines.map((rawLine, idx) => {
+                const isLiveSlide = state.cur === idx;
+                const { badge, heading, body } = getScrollViewSlideItem(
+                  rawLine,
+                  idx,
+                  state.category || "custom",
+                  state.title,
+                );
+
+                return (
+                  <div
+                    key={`live-scroll-${idx}`}
+                    data-active-slide={isLiveSlide ? "true" : "false"}
+                    onClick={() => {
+                      onJumpTo(idx);
+                      if (activeVerseRange) {
+                        setSelectedVerseNumber(activeVerseRange.start + idx);
+                      } else if (
+                        state.category === "scripture" &&
+                        scriptureResult?.verses &&
+                        scriptureResult.verses[idx]
+                      ) {
+                        setSelectedVerseNumber(scriptureResult.verses[idx].verse);
+                      }
+                      if (state.category === "presentation") {
+                        setSelectedPresSlideIndex(idx);
+                      }
+                      if (state.liveState.isClearText) {
+                        onUpdateLiveState({ isClearText: false });
+                      }
+                    }}
+                    title="Click to switch Live Output to this slide"
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: "8px",
+                      padding: "6px 8px",
+                      borderRadius: "5px",
+                      background: isLiveSlide
+                        ? "linear-gradient(90deg, rgba(37, 99, 235, 0.28) 0%, rgba(16, 185, 129, 0.1) 100%)"
+                        : "rgba(15, 23, 42, 0.65)",
+                      border: isLiveSlide
+                        ? "1px solid rgba(96, 165, 250, 0.55)"
+                        : "1px solid rgba(255, 255, 255, 0.04)",
+                      borderLeft: isLiveSlide
+                        ? "3px solid #34d399"
+                        : "3px solid rgba(100, 116, 139, 0.35)",
+                      cursor: "pointer",
+                      transition: "all 0.12s ease",
+                    }}
+                  >
+                    <div
+                      style={{
+                        minWidth: "68px",
+                        maxWidth: "110px",
+                        flexShrink: 0,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "2px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "9.5px",
+                          fontWeight: 800,
+                          color: isLiveSlide ? "#60a5fa" : "#94a3b8",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.03em",
+                          lineHeight: 1.2,
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {badge}
+                      </span>
+                      {isLiveSlide && (
+                        <span
+                          style={{
+                            fontSize: "8px",
+                            fontWeight: 800,
+                            color: "#062e22",
+                            background: "#34d399",
+                            padding: "1px 4px",
+                            borderRadius: "3px",
+                            alignSelf: "flex-start",
+                            letterSpacing: "0.04em",
+                          }}
+                        >
+                          LIVE
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: "11.5px",
+                        lineHeight: 1.4,
+                        color: isLiveSlide ? "#ffffff" : "#cbd5e1",
+                        fontWeight: isLiveSlide ? 600 : 500,
+                        whiteSpace: "pre-line",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {heading && heading !== body && (
+                        <div
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: 800,
+                            color: "#60a5fa",
+                            marginBottom: "2px",
+                          }}
+                        >
+                          {heading}
+                        </div>
+                      )}
+                      {body}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
           {/* Live Output 16:9 Screen */}
           <div
             style={{
-              flex: 1,
+              flexShrink: 0,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              padding: "8px 12px",
+              padding: "6px 12px 8px",
               position: "relative",
+              background: "#090d16",
             }}
           >
             <div
               style={{
-                fontSize: "10px",
-                fontWeight: 700,
-                color: "#64748b",
+                width: "100%",
+                maxWidth: "330px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
                 marginBottom: "4px",
-                alignSelf: "flex-start",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
               }}
             >
-              Live Output
+              <span
+                style={{
+                  fontSize: "10px",
+                  fontWeight: 700,
+                  color: "#64748b",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Live Output
+              </span>
+              <span
+                style={{
+                  fontSize: "10px",
+                  color: "#64748b",
+                  fontWeight: 600,
+                }}
+              >
+                {(() => {
+                  const p = parseSlidePayload(state.lines?.[state.cur] || "");
+                  const label =
+                    p?.kind === "presentation" && p?.docType !== "pptx"
+                      ? "Page"
+                      : "Slide";
+                  return `${label} ${state.cur + 1} of ${
+                    state.lines?.length || 1
+                  }`;
+                })()}
+              </span>
             </div>
 
             {/* 16:9 Monitor Screen */}
             <div
               style={{
                 width: "100%",
-                maxWidth: "420px",
+                maxWidth: "330px",
                 aspectRatio: "16 / 9",
                 background: "#000000",
                 border: "1px solid rgba(255, 255, 255, 0.12)",
@@ -3732,7 +4196,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                padding: "14px",
+                padding: "12px",
                 overflow: "hidden",
                 boxShadow: "0 8px 24px rgba(0, 0, 0, 0.8)",
                 textAlign: "center",
@@ -3951,26 +4415,6 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   BLACKOUT ACTIVE
                 </span>
               )}
-            </div>
-
-            <div
-              style={{
-                fontSize: "10px",
-                color: "#64748b",
-                marginTop: "4px",
-                fontWeight: 600,
-              }}
-            >
-              {(() => {
-                const p = parseSlidePayload(state.lines?.[state.cur] || "");
-                const label =
-                  p?.kind === "presentation" && p?.docType !== "pptx"
-                    ? "Page"
-                    : "Slide";
-                return `${label} ${state.cur + 1} of ${
-                  state.lines?.length || 1
-                }`;
-              })()}
             </div>
           </div>
         </div>
