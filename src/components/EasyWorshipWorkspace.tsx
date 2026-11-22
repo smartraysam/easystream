@@ -4554,7 +4554,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                     display: "flex",
                     alignItems: "center",
                     gap: "5px",
-                    padding: "3px 10px",
+                    padding: "5px 15px",
                     borderRadius: "6px",
                     background: isActive
                       ? "linear-gradient(135deg, #0284c7 0%, #0369a1 100%)"

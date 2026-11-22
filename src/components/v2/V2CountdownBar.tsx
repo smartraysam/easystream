@@ -61,11 +61,11 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "3px 12px",
+        padding: "5px 15px",
         background: "linear-gradient(90deg, #0b1120 0%, #0f172a 100%)",
         borderBottom: "1px solid rgba(56, 189, 248, 0.15)",
         flexShrink: 0,
-        gap: "8px",
+        gap: "10px",
         flexWrap: "wrap",
       }}
     >
