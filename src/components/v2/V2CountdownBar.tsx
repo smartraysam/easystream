@@ -61,23 +61,23 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "8px 20px",
+        padding: "3px 12px",
         background: "linear-gradient(90deg, #0b1120 0%, #0f172a 100%)",
         borderBottom: "1px solid rgba(56, 189, 248, 0.15)",
         flexShrink: 0,
-        gap: "14px",
+        gap: "8px",
         flexWrap: "wrap",
       }}
     >
       {/* Left: Timer Display & Status */}
-      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <div
           style={{
             display: "flex",
             flexDirection: "column",
             background: "rgba(0, 0, 0, 0.4)",
-            padding: "3px 12px",
-            borderRadius: "8px",
+            padding: "1px 8px",
+            borderRadius: "6px",
             border: `1.5px solid ${
               isOvertime
                 ? "#ef4444"
@@ -87,7 +87,7 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
                     ? "#f59e0b"
                     : "#38bdf8"
             }`,
-            boxShadow: `0 0 14px ${
+            boxShadow: `0 0 10px ${
               isOvertime ? "rgba(239, 68, 68, 0.3)" : "rgba(56, 189, 248, 0.2)"
             }`,
           }}
@@ -97,12 +97,12 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: "8px",
+              gap: "6px",
             }}
           >
             <span
               style={{
-                fontSize: "9px",
+                fontSize: "8px",
                 fontWeight: 800,
                 color: "#94a3b8",
                 textTransform: "uppercase",
@@ -112,10 +112,10 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             </span>
             <span
               style={{
-                fontSize: "9px",
+                fontSize: "8px",
                 fontWeight: 800,
-                padding: "1px 5px",
-                borderRadius: "4px",
+                padding: "0px 4px",
+                borderRadius: "3px",
                 background:
                   state.timerState.status === "running"
                     ? "rgba(16, 185, 129, 0.2)"
@@ -136,7 +136,7 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
           <div
             style={{
               fontFamily: "Montserrat, monospace",
-              fontSize: "26px",
+              fontSize: "19px",
               fontWeight: 900,
               color: isOvertime
                 ? "#ef4444"
@@ -145,7 +145,7 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
                   : isWarning
                     ? "#f59e0b"
                     : "#38bdf8",
-              lineHeight: 1.1,
+              lineHeight: 1.05,
               letterSpacing: "-0.02em",
               fontVariantNumeric: "tabular-nums",
             }}
@@ -155,34 +155,34 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
         </div>
 
         {/* Transport Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
           <button
             onClick={onStartOrPauseTimer}
             style={{
               display: "flex",
               alignItems: "center",
-              gap: "6px",
-              padding: "7px 14px",
-              borderRadius: "8px",
+              gap: "5px",
+              padding: "4px 10px",
+              borderRadius: "6px",
               background:
                 state.timerState.status === "running"
                   ? "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)"
                   : "linear-gradient(135deg, #10b981 0%, #059669 100%)",
               color: "#ffffff",
               fontWeight: 800,
-              fontSize: "12px",
+              fontSize: "11px",
               border: "none",
               cursor: "pointer",
               boxShadow:
                 state.timerState.status === "running"
-                  ? "0 0 12px rgba(245, 158, 11, 0.4)"
-                  : "0 0 12px rgba(16, 185, 129, 0.4)",
+                  ? "0 0 10px rgba(245, 158, 11, 0.35)"
+                  : "0 0 10px rgba(16, 185, 129, 0.35)",
             }}
           >
             {state.timerState.status === "running" ? (
-              <Pause size={14} />
+              <Pause size={12} />
             ) : (
-              <Play size={14} />
+              <Play size={12} />
             )}
             <span>
               {state.timerState.status === "running" ? "Pause" : "Start"}
@@ -192,8 +192,8 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
           <button
             onClick={onResetTimer}
             style={{
-              padding: "7px 10px",
-              borderRadius: "8px",
+              padding: "4px 8px",
+              borderRadius: "6px",
               background: "rgba(255, 255, 255, 0.06)",
               border: "1px solid rgba(255, 255, 255, 0.12)",
               color: "#cbd5e1",
@@ -201,26 +201,26 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               display: "flex",
               alignItems: "center",
               gap: "4px",
-              fontSize: "12px",
+              fontSize: "11px",
               fontWeight: 600,
             }}
             title="Reset countdown to duration"
           >
-            <RotateCcw size={13} />
+            <RotateCcw size={12} />
             <span>Reset</span>
           </button>
 
           {/* +1m, -1m, +5m quick adjustments */}
-          <div style={{ display: "flex", gap: "4px", marginLeft: "4px" }}>
+          <div style={{ display: "flex", gap: "3px", marginLeft: "2px" }}>
             <button
               onClick={() => adjustTimer(-60)}
               style={{
-                padding: "5px 8px",
-                borderRadius: "6px",
+                padding: "3px 6px",
+                borderRadius: "5px",
                 background: "rgba(255, 255, 255, 0.05)",
                 border: "1px solid rgba(255, 255, 255, 0.1)",
                 color: "#94a3b8",
-                fontSize: "11px",
+                fontSize: "10px",
                 fontWeight: 700,
                 cursor: "pointer",
               }}
@@ -231,12 +231,12 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             <button
               onClick={() => adjustTimer(60)}
               style={{
-                padding: "5px 8px",
-                borderRadius: "6px",
+                padding: "3px 6px",
+                borderRadius: "5px",
                 background: "rgba(255, 255, 255, 0.05)",
                 border: "1px solid rgba(255, 255, 255, 0.1)",
                 color: "#94a3b8",
-                fontSize: "11px",
+                fontSize: "10px",
                 fontWeight: 700,
                 cursor: "pointer",
               }}
@@ -247,12 +247,12 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             <button
               onClick={() => adjustTimer(300)}
               style={{
-                padding: "5px 8px",
-                borderRadius: "6px",
+                padding: "3px 6px",
+                borderRadius: "5px",
                 background: "rgba(255, 255, 255, 0.05)",
                 border: "1px solid rgba(255, 255, 255, 0.1)",
                 color: "#94a3b8",
-                fontSize: "11px",
+                fontSize: "10px",
                 fontWeight: 700,
                 cursor: "pointer",
               }}
@@ -265,22 +265,22 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
       </div>
 
       {/* Center: Presets & Custom Duration Input */}
-      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-        <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+        <span style={{ fontSize: "10px", fontWeight: 700, color: "#64748b" }}>
           PRESETS:
         </span>
-        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "3px", flexWrap: "wrap" }}>
           {TIMER_PRESETS.map((p) => (
             <button
               key={p.sec}
               onClick={() => onSelectPreset(p.sec, p.label)}
               style={{
-                padding: "4px 8px",
-                borderRadius: "6px",
+                padding: "2px 6px",
+                borderRadius: "5px",
                 background: "rgba(255, 255, 255, 0.05)",
                 border: "1px solid rgba(255, 255, 255, 0.1)",
                 color: "#e2e8f0",
-                fontSize: "11px",
+                fontSize: "10px",
                 fontWeight: 700,
                 cursor: "pointer",
               }}
@@ -295,10 +295,10 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "4px",
+            gap: "3px",
             background: "rgba(0, 0, 0, 0.3)",
-            padding: "3px 8px",
-            borderRadius: "6px",
+            padding: "2px 6px",
+            borderRadius: "5px",
             border: "1px solid rgba(255, 255, 255, 0.1)",
           }}
         >
@@ -309,11 +309,11 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             value={customTimerMinutes}
             onChange={(e) => setCustomTimerMinutes(e.target.value)}
             style={{
-              width: "36px",
+              width: "32px",
               background: "transparent",
               border: "none",
               color: "#ffffff",
-              fontSize: "12px",
+              fontSize: "11px",
               fontWeight: 700,
               textAlign: "center",
               outline: "none",
@@ -328,11 +328,11 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             value={customTimerSeconds}
             onChange={(e) => setCustomTimerSeconds(e.target.value)}
             style={{
-              width: "32px",
+              width: "28px",
               background: "transparent",
               border: "none",
               color: "#ffffff",
-              fontSize: "12px",
+              fontSize: "11px",
               fontWeight: 700,
               textAlign: "center",
               outline: "none",
@@ -345,12 +345,12 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             value={timerTitleInput}
             onChange={(e) => setTimerTitleInput(e.target.value)}
             style={{
-              width: "110px",
+              width: "100px",
               background: "rgba(0, 0, 0, 0.3)",
               border: "1px solid rgba(255, 255, 255, 0.1)",
               borderRadius: "4px",
-              padding: "3px 6px",
-              fontSize: "11px",
+              padding: "2px 5px",
+              fontSize: "10px",
               color: "#ffffff",
               outline: "none",
             }}
@@ -359,11 +359,11 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
           <button
             onClick={onApplyCustomTimer}
             style={{
-              padding: "3px 8px",
+              padding: "2px 7px",
               borderRadius: "4px",
               background: "#38bdf8",
               color: "#000000",
-              fontSize: "11px",
+              fontSize: "10px",
               fontWeight: 800,
               border: "none",
               cursor: "pointer",
@@ -375,23 +375,23 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
       </div>
 
       {/* Right: Display Sync Toggle, Timer Scale & Prompt Message */}
-      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         {/* Inline Timer Font Size Control */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "4px",
+            gap: "3px",
             background: "rgba(0, 0, 0, 0.35)",
-            padding: "3px 8px",
-            borderRadius: "6px",
+            padding: "2px 6px",
+            borderRadius: "5px",
             border: "1px solid rgba(255, 255, 255, 0.1)",
           }}
           title="Scale the countdown timer font size on the live display screen"
         >
           <span
             style={{
-              fontSize: "10px",
+              fontSize: "9px",
               fontWeight: 800,
               color: "#94a3b8",
               textTransform: "uppercase",
@@ -406,8 +406,8 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               setTimerConfig({ fontSizeScale: next });
             }}
             style={{
-              width: "20px",
-              height: "20px",
+              width: "18px",
+              height: "18px",
               borderRadius: "4px",
               background: "rgba(255, 255, 255, 0.08)",
               border: "none",
@@ -419,14 +419,14 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             }}
             title="Decrease timer font size (-10%)"
           >
-            <Minus size={11} />
+            <Minus size={10} />
           </button>
           <span
             style={{
-              fontSize: "11px",
+              fontSize: "10px",
               fontWeight: 800,
               color: "#38bdf8",
-              minWidth: "38px",
+              minWidth: "34px",
               textAlign: "center",
               fontVariantNumeric: "tabular-nums",
             }}
@@ -440,8 +440,8 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               setTimerConfig({ fontSizeScale: next });
             }}
             style={{
-              width: "20px",
-              height: "20px",
+              width: "18px",
+              height: "18px",
               borderRadius: "4px",
               background: "rgba(255, 255, 255, 0.08)",
               border: "none",
@@ -453,7 +453,7 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             }}
             title="Increase timer font size (+10%)"
           >
-            <Plus size={11} />
+            <Plus size={10} />
           </button>
         </div>
 
@@ -461,9 +461,9 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "6px",
+            gap: "4px",
             cursor: "pointer",
-            fontSize: "11px",
+            fontSize: "10px",
             fontWeight: 700,
             color: state.timerState.showOnDisplay ? "#38bdf8" : "#94a3b8",
           }}
@@ -488,12 +488,12 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               if (e.key === "Enter") onSendPromptMessage();
             }}
             style={{
-              width: "150px",
+              width: "140px",
               background: "rgba(0, 0, 0, 0.4)",
               border: "1px solid rgba(255, 255, 255, 0.1)",
-              borderRadius: "6px",
-              padding: "4px 8px",
-              fontSize: "11px",
+              borderRadius: "5px",
+              padding: "3px 6px",
+              fontSize: "10px",
               color: "#ffffff",
               outline: "none",
             }}
@@ -503,14 +503,14 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               isAlertActive ? onClearPromptMessage : onSendPromptMessage
             }
             style={{
-              padding: "4px 8px",
-              borderRadius: "6px",
+              padding: "3px 7px",
+              borderRadius: "5px",
               background: isAlertActive
                 ? "#ef4444"
                 : "rgba(255, 255, 255, 0.08)",
               color: "#ffffff",
               border: "none",
-              fontSize: "11px",
+              fontSize: "10px",
               fontWeight: 700,
               cursor: "pointer",
             }}

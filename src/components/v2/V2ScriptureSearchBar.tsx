@@ -29,6 +29,7 @@ interface V2ScriptureSearchBarProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   suggestionsContainerRef: React.RefObject<HTMLDivElement | null>;
   hasScriptureFocusedRef: React.MutableRefObject<boolean>;
+  suppressSuggestionsOnNextFocusRef: React.MutableRefObject<boolean>;
   scriptureResult: OnlineScriptureResult | null;
   selectedVerseNumber: number | null;
   selectedSlideIndex: number;
@@ -66,6 +67,7 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
   searchInputRef,
   suggestionsContainerRef,
   hasScriptureFocusedRef,
+  suppressSuggestionsOnNextFocusRef,
   scriptureResult,
   selectedVerseNumber,
   selectedSlideIndex,
@@ -276,6 +278,11 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
               }
             }}
             onFocus={(e) => {
+              if (suppressSuggestionsOnNextFocusRef.current) {
+                suppressSuggestionsOnNextFocusRef.current = false;
+                e.currentTarget.select();
+                return;
+              }
               if (searchQuery.trim().length > 0) {
                 setShowSuggestions(true);
                 e.currentTarget.select();

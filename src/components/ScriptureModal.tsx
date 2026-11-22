@@ -87,6 +87,20 @@ export const ScriptureModal: React.FC<ScriptureModalProps> = ({
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const hasScriptureFocusedRef = useRef(false);
+  const suppressSuggestionsOnNextFocusRef = useRef(false);
+
+  const highlightSearchInput = () => {
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input || !input.value.trim()) return;
+      setShowSuggestions(false);
+      if (document.activeElement !== input) {
+        suppressSuggestionsOnNextFocusRef.current = true;
+        input.focus();
+      }
+      input.select();
+    });
+  };
   // Active slide preview index
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
 
@@ -335,6 +349,7 @@ export const ScriptureModal: React.FC<ScriptureModalProps> = ({
             onGoLiveWithItem(item);
             setLiveFeedback(true);
             setTimeout(() => setLiveFeedback(false), 2500);
+            highlightSearchInput();
           }
         }
       } else {
@@ -729,6 +744,11 @@ export const ScriptureModal: React.FC<ScriptureModalProps> = ({
                   }
                 }}
                 onFocus={(e) => {
+                  if (suppressSuggestionsOnNextFocusRef.current) {
+                    suppressSuggestionsOnNextFocusRef.current = false;
+                    e.currentTarget.select();
+                    return;
+                  }
                   if (query.trim().length > 0) {
                     setShowSuggestions(true);
                     e.currentTarget.select();

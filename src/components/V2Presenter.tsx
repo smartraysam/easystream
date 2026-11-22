@@ -183,6 +183,20 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const suggestionsContainerRef = useRef<HTMLDivElement | null>(null);
   const hasScriptureFocusedRef = useRef(false);
+  const suppressSuggestionsOnNextFocusRef = useRef(false);
+
+  const highlightScriptureSearchInput = () => {
+    requestAnimationFrame(() => {
+      const input = searchInputRef.current;
+      if (!input || !input.value.trim()) return;
+      setShowSuggestions(false);
+      if (document.activeElement !== input) {
+        suppressSuggestionsOnNextFocusRef.current = true;
+        input.focus();
+      }
+      input.select();
+    });
+  };
 
   // -------------------------------------------------------------
   // Bible Selector Columns State (Panels 1, 2, 3)
@@ -924,6 +938,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
             }
             setLiveFeedback(true);
             setTimeout(() => setLiveFeedback(false), 2000);
+            highlightScriptureSearchInput();
           }
         }
       } else {
@@ -1030,6 +1045,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
             }
             setLiveFeedback(true);
             setTimeout(() => setLiveFeedback(false), 2000);
+            highlightScriptureSearchInput();
           }
           return;
         }
@@ -1359,6 +1375,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
               searchInputRef={searchInputRef}
               suggestionsContainerRef={suggestionsContainerRef}
               hasScriptureFocusedRef={hasScriptureFocusedRef}
+              suppressSuggestionsOnNextFocusRef={suppressSuggestionsOnNextFocusRef}
               scriptureResult={scriptureResult}
               selectedVerseNumber={selectedVerseNumber}
               selectedSlideIndex={selectedSlideIndex}

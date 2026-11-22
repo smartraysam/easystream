@@ -44,7 +44,6 @@ import {
   ScheduleCategory,
   SlidePayload,
 } from "../types";
-import { DEFAULT_SCHEDULES } from "../data/defaults";
 import {
   getBibleSuggestions,
   findBestBookMatch,
@@ -155,12 +154,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   // -----------------------------------------------------------------
   // Splitter & Scripture Table Vertical Drag Resizing State
   // -----------------------------------------------------------------
-  const DEFAULT_UPPER_HEIGHT = 460;
+  const DEFAULT_UPPER_HEIGHT = 620;
   const MIN_UPPER_HEIGHT = 280;
 
   const [upperTierHeight, setUpperTierHeight] = useState<number>(() => {
     try {
-      const saved = localStorage.getItem("easypresenter_ew_upper_height_v2");
+      const saved = localStorage.getItem("easypresenter_ew_upper_height_v3");
       if (saved) {
         const val = parseInt(saved, 10);
         if (!isNaN(val) && val >= MIN_UPPER_HEIGHT && val <= 1200) {
@@ -195,8 +194,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             : moveEvent.clientY;
         const deltaY = currentY - dragStartYRef.current;
         const maxUpperHeight = Math.max(
-          540,
-          (typeof window !== "undefined" ? window.innerHeight : 860) - 180,
+          580,
+          (typeof window !== "undefined" ? window.innerHeight : 900) - 160,
         );
         const nextHeight = Math.min(
           Math.max(MIN_UPPER_HEIGHT, dragStartHeightRef.current + deltaY),
@@ -212,7 +211,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           setUpperTierHeight((currentHeight) => {
             try {
               localStorage.setItem(
-                "easypresenter_ew_upper_height_v2",
+                "easypresenter_ew_upper_height_v3",
                 String(currentHeight),
               );
             } catch {
@@ -239,7 +238,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     setUpperTierHeight(DEFAULT_UPPER_HEIGHT);
     try {
       localStorage.setItem(
-        "easypresenter_ew_upper_height_v2",
+        "easypresenter_ew_upper_height_v3",
         String(DEFAULT_UPPER_HEIGHT),
       );
     } catch {
@@ -251,14 +250,14 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   // 2. Schedule List (Retains real schedule from state.schedule)
   // -----------------------------------------------------------------
   const currentScheduleItems: ScheduleItem[] = useMemo(() => {
-    if (state.schedule && state.schedule.length > 0) {
+    if (Array.isArray(state.schedule)) {
       return state.schedule;
     }
-    return DEFAULT_SCHEDULES[0]?.items || [];
+    return [];
   }, [state.schedule]);
 
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>(
-    () => currentScheduleItems[0]?.id || "item-1",
+    () => currentScheduleItems[0]?.id || "",
   );
 
   // Quick Add Dropdown Menu State
@@ -507,6 +506,21 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   const addMenuRef = useRef<HTMLDivElement | null>(null);
   const scriptureTableBodyRef = useRef<HTMLDivElement | null>(null);
   const hasScriptureFocusedRef = useRef(false);
+  const suppressSuggestionsOnNextFocusRef = useRef(false);
+
+  // Highlight the text in the scripture search input once a verse search goes live
+  const highlightScriptureSearchInput = useCallback(() => {
+    requestAnimationFrame(() => {
+      const input = searchInputRef.current;
+      if (!input || !input.value.trim()) return;
+      setShowSuggestions(false);
+      if (document.activeElement !== input) {
+        suppressSuggestionsOnNextFocusRef.current = true;
+        input.focus();
+      }
+      input.select();
+    });
+  }, []);
 
   // Compute suggestions as user types
   const suggestions: BibleSuggestion[] = useMemo(() => {
@@ -905,6 +919,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
 
         // Only scroll scripture table to the live position when this query actually goes live!
         if (shouldGoLive) {
+          highlightScriptureSearchInput();
           setTimeout(() => {
             scrollToLiveScriptureRow("smooth");
           }, 80);
@@ -2489,7 +2504,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           display: "flex",
           height: `${upperTierHeight}px`,
           minHeight: `${MIN_UPPER_HEIGHT}px`,
-          maxHeight: `${Math.max(500, typeof window !== "undefined" ? window.innerHeight - 180 : 700)}px`,
+          maxHeight: `${Math.max(580, typeof window !== "undefined" ? window.innerHeight - 160 : 760)}px`,
           borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
           background: "#0f172a",
           flexShrink: 0,
@@ -2793,7 +2808,33 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               gap: "4px",
             }}
           >
-            {currentScheduleItems.map((item) => {
+            {currentScheduleItems.length === 0 ? (
+              <div
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  textAlign: "center",
+                  padding: "20px 12px",
+                  color: "#64748b",
+                  fontSize: "11px",
+                  lineHeight: 1.5,
+                  gap: "6px",
+                }}
+              >
+                <ListPlus size={20} style={{ opacity: 0.45 }} />
+                <div style={{ fontWeight: 600, color: "#94a3b8" }}>
+                  Schedule is empty
+                </div>
+                <div>
+                  Click <strong style={{ color: "#38bdf8" }}>+</strong> above or
+                  add items from the library below.
+                </div>
+              </div>
+            ) : (
+            currentScheduleItems.map((item) => {
               const isSelected = selectedScheduleId === item.id;
               const firstPayload = parseSlidePayload(item.lines?.[0] || "");
               const catColor =
@@ -3069,7 +3110,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   </button>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </div>
 
@@ -3472,7 +3514,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              padding: "6px 12px 8px",
+              padding: "4px 10px 6px",
               position: "relative",
               background: "#090d16",
             }}
@@ -3480,16 +3522,16 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             <div
               style={{
                 width: "100%",
-                maxWidth: "330px",
+                maxWidth: "256px",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: "4px",
+                marginBottom: "2px",
               }}
             >
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "9.5px",
                   fontWeight: 700,
                   color: "#64748b",
                   textTransform: "uppercase",
@@ -3500,7 +3542,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               </span>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "9.5px",
                   color: "#64748b",
                   fontWeight: 600,
                 }}
@@ -3524,7 +3566,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             <div
               style={{
                 width: "100%",
-                maxWidth: "330px",
+                maxWidth: "256px",
                 aspectRatio: "16 / 9",
                 background: "#000000",
                 border: "1px solid rgba(255, 255, 255, 0.12)",
@@ -3533,9 +3575,9 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                padding: "12px",
+                padding: "8px 10px",
                 overflow: "hidden",
-                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.8)",
+                boxShadow: "0 6px 18px rgba(0, 0, 0, 0.8)",
                 textAlign: "center",
                 position: "relative",
               }}
@@ -4137,7 +4179,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              padding: "6px 12px 8px",
+              padding: "4px 10px 6px",
               position: "relative",
               background: "#090d16",
             }}
@@ -4145,16 +4187,16 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             <div
               style={{
                 width: "100%",
-                maxWidth: "330px",
+                maxWidth: "256px",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: "4px",
+                marginBottom: "2px",
               }}
             >
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "9.5px",
                   fontWeight: 700,
                   color: "#64748b",
                   textTransform: "uppercase",
@@ -4165,7 +4207,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               </span>
               <span
                 style={{
-                  fontSize: "10px",
+                  fontSize: "9.5px",
                   color: "#64748b",
                   fontWeight: 600,
                 }}
@@ -4187,7 +4229,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             <div
               style={{
                 width: "100%",
-                maxWidth: "330px",
+                maxWidth: "256px",
                 aspectRatio: "16 / 9",
                 background: "#000000",
                 border: "1px solid rgba(255, 255, 255, 0.12)",
@@ -4196,9 +4238,9 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                padding: "12px",
+                padding: "8px 10px",
                 overflow: "hidden",
-                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.8)",
+                boxShadow: "0 6px 18px rgba(0, 0, 0, 0.8)",
                 textAlign: "center",
                 position: "relative",
               }}
@@ -4429,7 +4471,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         onDoubleClick={handleResetUpperHeight}
         title="Drag up or down to resize table / monitors (Double-click to reset)"
         style={{
-          height: "8px",
+          height: "5px",
           background: isDraggingSplitter
             ? "rgba(56, 189, 248, 0.3)"
             : "#0b1220",
@@ -4456,8 +4498,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         {/* Centered Grip Pill */}
         <div
           style={{
-            width: "56px",
-            height: "3px",
+            width: "48px",
+            height: "2px",
             borderRadius: "999px",
             background: isDraggingSplitter
               ? "#38bdf8"
@@ -4483,7 +4525,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         {/* RESOURCE CATEGORY TABS BAR */}
         <div
           style={{
-            padding: "8px 16px",
+            padding: "3px 10px",
             background: "#0f172a",
             borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
             display: "flex",
@@ -4492,7 +4534,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           }}
         >
           {/* Tab Buttons */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
             {(
               [
                 { id: "songs", label: "Songs", icon: Music },
@@ -4511,9 +4553,9 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: "6px",
-                    padding: "6px 14px",
-                    borderRadius: "8px",
+                    gap: "5px",
+                    padding: "3px 10px",
+                    borderRadius: "6px",
                     background: isActive
                       ? "linear-gradient(135deg, #0284c7 0%, #0369a1 100%)"
                       : "rgba(30, 41, 59, 0.6)",
@@ -4521,23 +4563,23 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                     border: isActive
                       ? "1px solid #38bdf8"
                       : "1px solid rgba(255, 255, 255, 0.06)",
-                    fontSize: "12px",
+                    fontSize: "11px",
                     fontWeight: isActive ? 800 : 600,
                     cursor: "pointer",
                     boxShadow: isActive
-                      ? "0 0 14px rgba(14, 165, 233, 0.35)"
+                      ? "0 0 10px rgba(14, 165, 233, 0.3)"
                       : "none",
                     transition: "all 0.12s ease",
                   }}
                 >
-                  <Icon size={13} color={isActive ? "#ffffff" : "#64748b"} />
+                  <Icon size={12} color={isActive ? "#ffffff" : "#64748b"} />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>
+          <div style={{ fontSize: "10px", color: "#64748b", fontWeight: 600 }}>
             {activeTab === "scriptures"
               ? "Bible Library • 66 Books • Multi-Version Quick Navigation"
               : activeTab === "songs"
@@ -4772,6 +4814,11 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       }
                     }}
                     onFocus={(e) => {
+                      if (suppressSuggestionsOnNextFocusRef.current) {
+                        suppressSuggestionsOnNextFocusRef.current = false;
+                        e.currentTarget.select();
+                        return;
+                      }
                       if (searchQuery.trim().length > 0) {
                         setShowSuggestions(true);
                         e.currentTarget.select();

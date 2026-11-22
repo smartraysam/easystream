@@ -372,6 +372,10 @@ export function useWorshipSync() {
   }, [send]);
 
   const updateSchedule = useCallback((items: ScheduleItem[]) => {
+    setState((prev) => ({
+      ...prev,
+      schedule: items,
+    }));
     send({ type: 'updateSchedule', items });
   }, [send]);
 
