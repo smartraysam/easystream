@@ -462,18 +462,30 @@ function restart(sessionId) {
 function setLines(sessionId, title, subtitle, lines, category = "custom") {
   const state = getSession(sessionId);
   clearAdvanceTimer(state);
-  state.title = title && title.trim() ? title.trim() : "Presentation";
+  const cleanTitle = title && title.trim() ? title.trim() : "Presentation";
+  const isBlankScreen =
+    category === "blank" || cleanTitle.toUpperCase() === "BLANK SCREEN";
+  state.title = cleanTitle;
   state.subtitle = subtitle || "";
   state.category = category;
-  state.lines = (lines || []).filter((l) => l && l.trim().length > 0);
-  if (state.lines.length === 0) state.lines = ["(Add content in editor)"];
+  if (isBlankScreen) {
+    state.lines = [""];
+    if (state.liveState) {
+      state.liveState.isBlackout = true;
+      state.liveState.isClearText = false;
+    }
+  } else {
+    state.lines = (lines || []).filter((l) => l && l.trim().length > 0);
+    if (state.lines.length === 0) state.lines = ["(Add content in editor)"];
+    if (state.liveState) {
+      state.liveState.isClearText = false;
+      state.liveState.isBlackout = false;
+    }
+  }
   state.cur = 0;
   state.playing = false;
   state.lineStartedAt = null;
   state.lineDurationMs = null;
-  if (state.liveState) {
-    state.liveState.isClearText = false;
-  }
   saveStoreToDisk();
 }
 
@@ -526,13 +538,28 @@ function loadScheduleItem(sessionId, index) {
   const state = getSession(sessionId);
   if (index >= 0 && index < state.schedule.length) {
     const item = state.schedule[index];
+    const isBlankScreen =
+      item.category === "blank" ||
+      (item.title && item.title.trim().toUpperCase() === "BLANK SCREEN");
     state.activeScheduleIndex = index;
     state.title = item.title;
     state.category = item.category || "custom";
-    state.lines =
-      item.lines && item.lines.length > 0 ? item.lines : ["(Empty item)"];
-    if (item.themeOverride) {
-      state.theme = { ...state.theme, ...item.themeOverride };
+    if (isBlankScreen) {
+      state.lines = [""];
+      if (state.liveState) {
+        state.liveState.isBlackout = true;
+        state.liveState.isClearText = false;
+      }
+    } else {
+      state.lines =
+        item.lines && item.lines.length > 0 ? item.lines : ["(Empty item)"];
+      if (item.themeOverride) {
+        state.theme = { ...state.theme, ...item.themeOverride };
+      }
+      if (state.liveState) {
+        state.liveState.isBlackout = false;
+        state.liveState.isClearText = false;
+      }
     }
     state.cur = 0;
     state.playing = false;

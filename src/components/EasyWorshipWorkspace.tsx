@@ -2146,6 +2146,13 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     return null;
   };
 
+  const isBlankScreenItem = (item?: { title?: string; category?: string } | null) =>
+    Boolean(
+      item &&
+        (item.category === "blank" ||
+          item.title?.trim().toUpperCase() === "BLANK SCREEN"),
+    );
+
   // -----------------------------------------------------------------
   // 7. Send Preview to Live Output
   // -----------------------------------------------------------------
@@ -2153,9 +2160,13 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     const targetCurIdx =
       typeof overrideCurIdx === "number" ? overrideCurIdx : previewItem.cur || 0;
 
-    if (previewItem.category === "blank") {
+    if (isBlankScreenItem(previewItem)) {
       onSetLines("BLANK SCREEN", "", [""], "custom");
       onJumpTo(0);
+      onUpdateLiveState({ isBlackout: true, isClearText: false });
+      setLiveFeedback(true);
+      setTimeout(() => setLiveFeedback(false), 2000);
+      return;
     } else if (previewItem.category === "scripture") {
       onSetLines(
         previewItem.title,
@@ -2199,8 +2210,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
       onJumpTo(targetCurIdx);
     }
 
-    if (state.liveState.isClearText) {
-      onUpdateLiveState({ isClearText: false });
+    if (state.liveState.isClearText || state.liveState.isBlackout) {
+      onUpdateLiveState({ isClearText: false, isBlackout: false });
     }
     setLiveFeedback(true);
     setTimeout(() => setLiveFeedback(false), 2000);
@@ -2878,12 +2889,10 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       lines: item.lines,
                       cur: 0,
                     });
-                    if (
-                      item.category === "custom" &&
-                      item.title === "BLANK SCREEN"
-                    ) {
+                    if (isBlankScreenItem(item)) {
                       onSetLines("BLANK SCREEN", "", [""], "custom");
                       onJumpTo(0);
+                      onUpdateLiveState({ isBlackout: true, isClearText: false });
                     } else {
                       const subtitle =
                         item.category === "song"
@@ -2914,9 +2923,9 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                         item.category as any,
                       );
                       onJumpTo(0);
-                    }
-                    if (state.liveState.isClearText) {
-                      onUpdateLiveState({ isClearText: false });
+                      if (state.liveState.isClearText || state.liveState.isBlackout) {
+                        onUpdateLiveState({ isClearText: false, isBlackout: false });
+                      }
                     }
                     setLiveFeedback(true);
                     setTimeout(() => setLiveFeedback(false), 2000);
@@ -3585,7 +3594,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               {/* Theme Background Layer in Preview Monitor */}
               <ThemeBackgroundLayer
                 theme={previewTheme || state.theme}
-                isBlackout={false}
+                isBlackout={isBlankScreenItem(previewItem)}
               />
               {/* Floating Left/Right Navigation Arrows directly on Screen */}
               {(previewItem.lines?.length || 0) > 1 && (
