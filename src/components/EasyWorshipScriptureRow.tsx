@@ -72,6 +72,7 @@ export interface EasyWorshipScriptureRowProps {
     selectedVersion: string,
     e: React.MouseEvent,
   ) => void;
+  fontSize?: number;
 }
 
 /**
@@ -93,6 +94,7 @@ export const EasyWorshipScriptureRow: React.FC<EasyWorshipScriptureRowProps> = (
   onSelectVerse,
   onDoubleClickVerse,
   onAddToSchedule,
+  fontSize = 12,
 }) => {
   const verseRef = `${baseBookChapter}:${verse.verse}`;
 
@@ -235,9 +237,9 @@ export const EasyWorshipScriptureRow: React.FC<EasyWorshipScriptureRowProps> = (
             : isInRange
               ? "3px solid rgba(56, 189, 248, 0.45)"
               : "3px solid transparent",
-        fontSize: "12px",
+        fontSize: `${fontSize}px`,
         cursor: "pointer",
-        lineHeight: "26px",
+        lineHeight: `${Math.round(fontSize * 1.9 + 3)}px`,
         fontWeight:
           isRowLive || isRowSelected ? 600 : isInRange ? 500 : 400,
         transition: "all 0.1s ease",

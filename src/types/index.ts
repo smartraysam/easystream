@@ -52,6 +52,11 @@ export interface PresentationTheme {
   // Dedicated formatting for Scripture & Lyrics
   scripture?: ScriptureFormatting;
   lyrics?: LyricsFormatting;
+
+  // Operator workspace UI font sizes (px)
+  bibleListFontSize?: number;
+  previewSectionFontSize?: number;
+  liveSectionFontSize?: number;
 }
 
 export type TextFontStyle = 'normal' | 'italic' | 'bold' | 'bold-italic';

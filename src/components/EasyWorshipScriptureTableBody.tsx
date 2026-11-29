@@ -57,6 +57,7 @@ export interface EasyWorshipScriptureTableBodyProps {
     selectedVersion: string,
     e: React.MouseEvent,
   ) => void;
+  fontSize?: number;
 }
 
 /**
@@ -83,6 +84,7 @@ export const EasyWorshipScriptureTableBody = forwardRef<
       onSelectVerse,
       onDoubleClickVerse,
       onAddToSchedule,
+      fontSize = 12,
     },
     ref,
   ) => {
@@ -120,6 +122,7 @@ export const EasyWorshipScriptureTableBody = forwardRef<
                 onSelectVerse={onSelectVerse}
                 onDoubleClickVerse={onDoubleClickVerse}
                 onAddToSchedule={onAddToSchedule}
+                fontSize={fontSize}
               />
             );
           })

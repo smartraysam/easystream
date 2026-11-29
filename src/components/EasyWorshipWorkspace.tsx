@@ -152,6 +152,104 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   >("scriptures");
 
   // -----------------------------------------------------------------
+  // Operator Workspace Font Size Settings (Bible List, Preview, Live)
+  // -----------------------------------------------------------------
+  const clampUiFontSize = (val: number) =>
+    Math.max(10, Math.min(24, Math.round(val)));
+  const bibleListFontSize = clampUiFontSize(
+    state.theme?.bibleListFontSize ?? 12,
+  );
+  const previewSectionFontSize = clampUiFontSize(
+    state.theme?.previewSectionFontSize ?? 12,
+  );
+  const liveSectionFontSize = clampUiFontSize(
+    state.theme?.liveSectionFontSize ?? 12,
+  );
+
+  const updateWorkspaceFontSize = (
+    key: "bibleListFontSize" | "previewSectionFontSize" | "liveSectionFontSize",
+    nextSize: number,
+  ) => {
+    const clamped = clampUiFontSize(nextSize);
+    if (onUpdateTheme) {
+      onUpdateTheme({ [key]: clamped });
+    }
+  };
+
+  const renderInlineFontSizeControl = (
+    label: string,
+    value: number,
+    key: "bibleListFontSize" | "previewSectionFontSize" | "liveSectionFontSize",
+  ) => (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "2px",
+        background: "rgba(0, 0, 0, 0.35)",
+        border: "1px solid rgba(255, 255, 255, 0.1)",
+        borderRadius: "4px",
+        padding: "1px 3px",
+      }}
+      title={`${label} font size (${value}px)`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={() => updateWorkspaceFontSize(key, value - 1)}
+        disabled={value <= 10}
+        style={{
+          padding: "0 4px",
+          height: "18px",
+          borderRadius: "3px",
+          background: "transparent",
+          border: "none",
+          color: value <= 10 ? "#475569" : "#94a3b8",
+          fontSize: "10px",
+          fontWeight: 800,
+          cursor: value <= 10 ? "not-allowed" : "pointer",
+          lineHeight: 1,
+        }}
+        title={`Decrease ${label} font size`}
+      >
+        A-
+      </button>
+      <span
+        style={{
+          fontSize: "9.5px",
+          fontWeight: 800,
+          color: "#38bdf8",
+          minWidth: "24px",
+          textAlign: "center",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {value}px
+      </span>
+      <button
+        type="button"
+        onClick={() => updateWorkspaceFontSize(key, value + 1)}
+        disabled={value >= 24}
+        style={{
+          padding: "0 4px",
+          height: "18px",
+          borderRadius: "3px",
+          background: "transparent",
+          border: "none",
+          color: value >= 24 ? "#475569" : "#94a3b8",
+          fontSize: "10px",
+          fontWeight: 800,
+          cursor: value >= 24 ? "not-allowed" : "pointer",
+          lineHeight: 1,
+        }}
+        title={`Increase ${label} font size`}
+      >
+        A+
+      </button>
+    </div>
+  );
+
+  // -----------------------------------------------------------------
   // Splitter & Scripture Table Vertical Drag Resizing State
   // -----------------------------------------------------------------
   const DEFAULT_UPPER_HEIGHT = 620;
@@ -2153,6 +2251,13 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           item.title?.trim().toUpperCase() === "BLANK SCREEN"),
     );
 
+  const isClearScreenItem = (item?: { title?: string; category?: string } | null) =>
+    Boolean(
+      item &&
+        (item.category === "clear" ||
+          item.title?.trim().toUpperCase() === "CLEAR SCREEN"),
+    );
+
   // -----------------------------------------------------------------
   // 7. Send Preview to Live Output
   // -----------------------------------------------------------------
@@ -2164,6 +2269,13 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
       onSetLines("BLANK SCREEN", "", [""], "custom");
       onJumpTo(0);
       onUpdateLiveState({ isBlackout: true, isClearText: false });
+      setLiveFeedback(true);
+      setTimeout(() => setLiveFeedback(false), 2000);
+      return;
+    } else if (isClearScreenItem(previewItem)) {
+      onSetLines("CLEAR SCREEN", "", [""], "custom");
+      onJumpTo(0);
+      onUpdateLiveState({ isClearText: true, isBlackout: false });
       setLiveFeedback(true);
       setTimeout(() => setLiveFeedback(false), 2000);
       return;
@@ -2803,6 +2915,38 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                     <Tv size={12} />
                     <span>Blank Screen</span>
                   </button>
+
+                  {/* Clear Screen (Clear Text) */}
+                  <button
+                    onClick={() => {
+                      setShowAddMenu(false);
+                      handleAddItemToSchedule({
+                        title: "CLEAR SCREEN",
+                        category: "custom",
+                        lines: [""],
+                      });
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "6px 8px",
+                      borderRadius: "4px",
+                      background: "transparent",
+                      border: "none",
+                      color: "#38bdf8",
+                      fontSize: "11px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      textAlign: "left",
+                      transition: "background 0.12s ease",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(56, 189, 248, 0.12)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                  >
+                    <Eye size={12} />
+                    <span>Clear Screen</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -2893,6 +3037,10 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       onSetLines("BLANK SCREEN", "", [""], "custom");
                       onJumpTo(0);
                       onUpdateLiveState({ isBlackout: true, isClearText: false });
+                    } else if (isClearScreenItem(item)) {
+                      onSetLines("CLEAR SCREEN", "", [""], "custom");
+                      onJumpTo(0);
+                      onUpdateLiveState({ isClearText: true, isBlackout: false });
                     } else {
                       const subtitle =
                         item.category === "song"
@@ -3165,6 +3313,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             </span>
 
             <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+              {renderInlineFontSizeControl(
+                "Preview section",
+                previewSectionFontSize,
+                "previewSectionFontSize",
+              )}
+
               {/* Add Preview Item to Schedules */}
               <button
                 onClick={handleAddPreviewToSchedule}
@@ -3487,7 +3641,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: "11.5px",
+                        fontSize: `${previewSectionFontSize}px`,
                         lineHeight: 1.4,
                         color: isSelected ? "#ffffff" : "#cbd5e1",
                         fontWeight: isSelected ? 600 : 500,
@@ -3498,7 +3652,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       {heading && heading !== body && (
                         <div
                           style={{
-                            fontSize: "10.5px",
+                            fontSize: `${Math.max(10, previewSectionFontSize - 1)}px`,
                             fontWeight: 800,
                             color: "#38bdf8",
                             marginBottom: "2px",
@@ -3744,7 +3898,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                         />
                         <span
                           style={{
-                            fontSize: "10px",
+                            fontSize: `${Math.max(9, previewSectionFontSize - 2)}px`,
                             fontWeight: 800,
                             color:
                               previewItem.category === "song" ||
@@ -3775,7 +3929,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       previewItem.category === "hymn" ? (
                         <div
                           style={{
-                            fontSize: "12px",
+                            fontSize: `${previewSectionFontSize}px`,
                             color: "#ffffff",
                             fontWeight: 600,
                             lineHeight: 1.45,
@@ -3794,7 +3948,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       ) : (
                         <div
                           style={{
-                            fontSize: "12px",
+                            fontSize: `${previewSectionFontSize}px`,
                             color: "#ffffff",
                             fontWeight: 500,
                             fontStyle: "italic",
@@ -3856,6 +4010,11 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             </span>
 
             <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+              {renderInlineFontSizeControl(
+                "Live section",
+                liveSectionFontSize,
+                "liveSectionFontSize",
+              )}
               <span
                 style={{
                   display: "inline-block",
@@ -4038,7 +4197,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             {!state.lines ||
             state.lines.length === 0 ||
             (state.lines.length === 1 && !state.lines[0]?.trim()) ||
-            state.title === "BLANK SCREEN" ? (
+            state.title === "BLANK SCREEN" ||
+            state.title === "CLEAR SCREEN" ? (
               <div
                 style={{
                   flex: 1,
@@ -4152,7 +4312,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: "11.5px",
+                        fontSize: `${liveSectionFontSize}px`,
                         lineHeight: 1.4,
                         color: isLiveSlide ? "#ffffff" : "#cbd5e1",
                         fontWeight: isLiveSlide ? 600 : 500,
@@ -4163,7 +4323,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       {heading && heading !== body && (
                         <div
                           style={{
-                            fontSize: "10.5px",
+                            fontSize: `${Math.max(10, liveSectionFontSize - 1)}px`,
                             fontWeight: 800,
                             color: "#60a5fa",
                             marginBottom: "2px",
@@ -4414,7 +4574,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                           />
                           <span
                             style={{
-                              fontSize: "10px",
+                              fontSize: `${Math.max(9, liveSectionFontSize - 2)}px`,
                               fontWeight: 800,
                               color: "#38bdf8",
                               letterSpacing: "0.05em",
@@ -4436,7 +4596,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       {/* Verse Text */}
                       <div
                         style={{
-                          fontSize: "12px",
+                          fontSize: `${liveSectionFontSize}px`,
                           color: "#ffffff",
                           fontWeight: 500,
                           fontStyle: "italic",
@@ -5302,7 +5462,23 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 >
                   Reference
                 </div>
-                <div style={{ flex: 1, padding: "6px 12px" }}>Scripture</div>
+                <div
+                  style={{
+                    flex: 1,
+                    padding: "4px 12px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                  }}
+                >
+                  <span>Scripture</span>
+                  {renderInlineFontSizeControl(
+                    "Bible verse list",
+                    bibleListFontSize,
+                    "bibleListFontSize",
+                  )}
+                </div>
                 <div
                   style={{
                     width: "85px",
@@ -5318,6 +5494,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               {/* Table Body (Verses List) */}
               <EasyWorshipScriptureTableBody
                 ref={scriptureTableBodyRef}
+                fontSize={bibleListFontSize}
                 scriptureResult={scriptureResult}
                 selectedVersion={selectedVersion}
                 activeVerseRange={activeVerseRange}

@@ -465,6 +465,8 @@ function setLines(sessionId, title, subtitle, lines, category = "custom") {
   const cleanTitle = title && title.trim() ? title.trim() : "Presentation";
   const isBlankScreen =
     category === "blank" || cleanTitle.toUpperCase() === "BLANK SCREEN";
+  const isClearScreen =
+    category === "clear" || cleanTitle.toUpperCase() === "CLEAR SCREEN";
   state.title = cleanTitle;
   state.subtitle = subtitle || "";
   state.category = category;
@@ -473,6 +475,12 @@ function setLines(sessionId, title, subtitle, lines, category = "custom") {
     if (state.liveState) {
       state.liveState.isBlackout = true;
       state.liveState.isClearText = false;
+    }
+  } else if (isClearScreen) {
+    state.lines = [""];
+    if (state.liveState) {
+      state.liveState.isClearText = true;
+      state.liveState.isBlackout = false;
     }
   } else {
     state.lines = (lines || []).filter((l) => l && l.trim().length > 0);
@@ -541,6 +549,9 @@ function loadScheduleItem(sessionId, index) {
     const isBlankScreen =
       item.category === "blank" ||
       (item.title && item.title.trim().toUpperCase() === "BLANK SCREEN");
+    const isClearScreen =
+      item.category === "clear" ||
+      (item.title && item.title.trim().toUpperCase() === "CLEAR SCREEN");
     state.activeScheduleIndex = index;
     state.title = item.title;
     state.category = item.category || "custom";
@@ -549,6 +560,12 @@ function loadScheduleItem(sessionId, index) {
       if (state.liveState) {
         state.liveState.isBlackout = true;
         state.liveState.isClearText = false;
+      }
+    } else if (isClearScreen) {
+      state.lines = [""];
+      if (state.liveState) {
+        state.liveState.isClearText = true;
+        state.liveState.isBlackout = false;
       }
     } else {
       state.lines =

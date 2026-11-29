@@ -172,6 +172,11 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
       onUpdateTheme({ lyrics: DEFAULT_LYRICS_FORMATTING });
     } else if (activeTab === 'layout') {
       handleSelectLayout('easyworship');
+      onUpdateTheme({
+        bibleListFontSize: 12,
+        previewSectionFontSize: 12,
+        liveSectionFontSize: 12,
+      });
     } else if (activeTab === 'general') {
       onSetTimerConfig?.({ fontSizeScale: 100 });
       onUpdateTheme({
@@ -2580,6 +2585,187 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                       <span>Open /</span>
                     </a>
                   </div>
+                </div>
+              </div>
+
+              {/* Workspace Operator Font Sizes */}
+              <div
+                style={{
+                  background: 'rgba(15, 23, 42, 0.65)',
+                  padding: '18px 20px',
+                  borderRadius: '14px',
+                  border: '1px solid rgba(56, 189, 248, 0.22)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#f8fafc' }}>
+                      Workspace Panel Font Sizes
+                    </h4>
+                    <p style={{ margin: '3px 0 0', fontSize: '11.5px', color: '#94a3b8' }}>
+                      Adjust operator readability for the Bible verse list, Preview section, and Live section independently (10px – 24px).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTheme({
+                        bibleListFontSize: 12,
+                        previewSectionFontSize: 12,
+                        liveSectionFontSize: 12,
+                      })
+                    }
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '6px',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      color: '#cbd5e1',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <RotateCcw size={12} />
+                    <span>Reset Sizes</span>
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+                  {(
+                    [
+                      {
+                        key: 'bibleListFontSize' as const,
+                        label: 'Bible Verse List',
+                        desc: 'Scripture table rows',
+                        color: '#38bdf8',
+                        value: Math.max(10, Math.min(24, Math.round(theme.bibleListFontSize ?? 12))),
+                      },
+                      {
+                        key: 'previewSectionFontSize' as const,
+                        label: 'Preview Section',
+                        desc: 'Preview slides & monitor',
+                        color: '#a78bfa',
+                        value: Math.max(10, Math.min(24, Math.round(theme.previewSectionFontSize ?? 12))),
+                      },
+                      {
+                        key: 'liveSectionFontSize' as const,
+                        label: 'Live Section',
+                        desc: 'Live slides & monitor',
+                        color: '#34d399',
+                        value: Math.max(10, Math.min(24, Math.round(theme.liveSectionFontSize ?? 12))),
+                      },
+                    ]
+                  ).map((ctrl) => (
+                    <div
+                      key={ctrl.key}
+                      style={{
+                        background: 'rgba(0, 0, 0, 0.3)',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        borderRadius: '10px',
+                        padding: '12px 14px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#f8fafc' }}>
+                            {ctrl.label}
+                          </div>
+                          <div style={{ fontSize: '10.5px', color: '#64748b' }}>
+                            {ctrl.desc}
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            color: ctrl.color,
+                            background: 'rgba(255, 255, 255, 0.06)',
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {ctrl.value}px
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateTheme({ [ctrl.key]: Math.max(10, ctrl.value - 1) })
+                          }
+                          disabled={ctrl.value <= 10}
+                          style={{
+                            width: '26px',
+                            height: '26px',
+                            borderRadius: '6px',
+                            background: 'rgba(255, 255, 255, 0.08)',
+                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                            color: ctrl.value <= 10 ? '#475569' : '#ffffff',
+                            cursor: ctrl.value <= 10 ? 'not-allowed' : 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                          title={`Decrease ${ctrl.label} font size`}
+                        >
+                          <Minus size={12} />
+                        </button>
+
+                        <input
+                          type="range"
+                          min={10}
+                          max={24}
+                          step={1}
+                          value={ctrl.value}
+                          onChange={(e) =>
+                            onUpdateTheme({ [ctrl.key]: Number(e.target.value) })
+                          }
+                          style={{
+                            flex: 1,
+                            accentColor: ctrl.color,
+                            cursor: 'pointer',
+                          }}
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateTheme({ [ctrl.key]: Math.min(24, ctrl.value + 1) })
+                          }
+                          disabled={ctrl.value >= 24}
+                          style={{
+                            width: '26px',
+                            height: '26px',
+                            borderRadius: '6px',
+                            background: 'rgba(255, 255, 255, 0.08)',
+                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                            color: ctrl.value >= 24 ? '#475569' : '#ffffff',
+                            cursor: ctrl.value >= 24 ? 'not-allowed' : 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                          title={`Increase ${ctrl.label} font size`}
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
