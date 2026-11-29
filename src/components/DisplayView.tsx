@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { AppState } from '../types';
 import { DEFAULT_SCRIPTURE_FORMATTING, DEFAULT_LYRICS_FORMATTING } from '../data/defaults';
 import { parseSlidePayload, getSlideNextSummary } from '../utils/mediaPresentationParser';
-import { Maximize2, Minimize2, Tv, Circle, AlertTriangle } from 'lucide-react';
+import { computeTargetFontRange, fitTextToContainer } from '../utils/displayTextFit';
+import { Maximize2, Minimize2, Tv, Circle } from 'lucide-react';
 import { ThemeBackgroundLayer } from './ThemeBackgroundLayer';
 
 interface DisplayViewProps {
@@ -366,44 +367,155 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     ...(theme.lyrics || {}),
   };
 
-  // Dynamic adaptive font scaling & line height based on scripture verse length & configured scripture bodyFontSize
-  const textScale = Math.max(0.4, Math.min(2.5, (scriptureFormat.bodyFontSize || 52) / 52));
+  // Dynamic adaptive font scaling & container auto-fit for Scripture & Lyrics
   const timerScale = Math.max(0.5, Math.min(3.0, (timerState.fontSizeScale || 100) / 100));
 
-  const verseLength = (cleanVerseText || '').length;
-  let dynamicScriptureFontSize = `clamp(${Math.round(58 * textScale)}px, ${(7.2 * textScale).toFixed(1)}vw, ${Math.round(102 * textScale)}px)`;
-  let dynamicLineHeight = 1.38;
+  const activeDisplayText = isScriptureCategory ? cleanVerseText : displayedLine;
+  const activeConfiguredFontSize = isScriptureCategory
+    ? (scriptureFormat.bodyFontSize || 52)
+    : (lyricsFormat.bodyFontSize || theme.fontSize || 48);
 
-  if (verseLength < 65) {
-    // Ultra short verses (e.g. "Jesus wept.", "Rejoice always.")
-    dynamicScriptureFontSize = `clamp(${Math.round(72 * textScale)}px, ${(8.8 * textScale).toFixed(1)}vw, ${Math.round(124 * textScale)}px)`;
-    dynamicLineHeight = 1.32;
-  } else if (verseLength < 135) {
-    // Standard verse (e.g. John 3:16)
-    dynamicScriptureFontSize = `clamp(${Math.round(58 * textScale)}px, ${(7.2 * textScale).toFixed(1)}vw, ${Math.round(102 * textScale)}px)`;
-    dynamicLineHeight = 1.38;
-  } else if (verseLength < 215) {
-    // Moderate length verse
-    dynamicScriptureFontSize = `clamp(${Math.round(48 * textScale)}px, ${(5.8 * textScale).toFixed(1)}vw, ${Math.round(82 * textScale)}px)`;
-    dynamicLineHeight = 1.42;
-  } else if (verseLength < 320) {
-    // Long verse
-    dynamicScriptureFontSize = `clamp(${Math.round(40 * textScale)}px, ${(4.8 * textScale).toFixed(1)}vw, ${Math.round(66 * textScale)}px)`;
-    dynamicLineHeight = 1.45;
-  } else {
-    // Very long passage
-    dynamicScriptureFontSize = `clamp(${Math.round(32 * textScale)}px, ${(3.8 * textScale).toFixed(1)}vw, ${Math.round(52 * textScale)}px)`;
-    dynamicLineHeight = 1.48;
-  }
+  const textContainerRef = useRef<HTMLDivElement>(null);
+  const textInnerRef = useRef<HTMLDivElement>(null);
+  const textBodyRef = useRef<HTMLDivElement>(null);
+  const [containerResizeTick, setContainerResizeTick] = useState(0);
+
+  const targetFontRange = computeTargetFontRange({
+    text: activeDisplayText,
+    mode: isScriptureCategory ? 'scripture' : 'lyrics',
+    configuredFontSize: activeConfiguredFontSize,
+    viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 720,
+    preferredLineHeight: isScriptureCategory ? undefined : (theme.lineHeight || 1.42),
+  });
+
+  const [fittedTextMetrics, setFittedTextMetrics] = useState<{
+    fontSize: number;
+    lineHeight: number;
+  }>({
+    fontSize: targetFontRange.initialPx,
+    lineHeight: targetFontRange.lineHeight,
+  });
 
   // Determine if active text/scripture is currently cleared out or has content
   const hasLiveText = Boolean(
-    (isScriptureCategory ? cleanVerseText : displayedLine) &&
-    (isScriptureCategory ? cleanVerseText : displayedLine).trim().length > 0 &&
+    activeDisplayText &&
+    activeDisplayText.trim().length > 0 &&
     state.lines &&
     state.lines.length > 0
   );
   const isTextCleared = liveState.isClearText || !hasLiveText;
+
+  const isAdaptiveTextSlide =
+    !liveState.isBlackout &&
+    !liveState.isLogo &&
+    !isTextCleared &&
+    !isMediaOrPresentation;
+
+  // Exact safe-area insets between top header/alert and bottom next-preview/prompt bars
+  const rootPadY = effectiveOverlay || theme.displayMode === 'lower-third' ? 40 : 56;
+  const topSafeInset = hasTopBar
+    ? Math.max(headerHeight + 12, rootPadY)
+    : liveState.quickAlert
+      ? Math.max(58, rootPadY)
+      : rootPadY;
+
+  const hasBottomNextBar = Boolean(
+    !liveState.isBlackout &&
+    !liveState.isLogo &&
+    !isTextCleared &&
+    (isScriptureCategory ? nextScripturePreview : (theme.showNextPreview && displayedNext))
+  );
+  const hasBottomPromptBar = Boolean(
+    timerState.promptVisible && timerState.promptMessage && !liveState.isBlackout
+  );
+  const bottomSafeInset = Math.max(
+    rootPadY,
+    hasBottomPromptBar ? 104 : 0,
+    hasBottomNextBar ? 84 : 0,
+  );
+
+  // Observe container resize & font loading so text always refits cleanly
+  useEffect(() => {
+    if (!isAdaptiveTextSlide) return;
+    const el = textContainerRef.current;
+    let ro: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        setContainerResizeTick((t) => t + 1);
+      });
+      ro.observe(el);
+    }
+
+    const handleWindowResize = () => setContainerResizeTick((t) => t + 1);
+    window.addEventListener('resize', handleWindowResize);
+
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) setContainerResizeTick((t) => t + 1);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+      window.removeEventListener('resize', handleWindowResize);
+    };
+  }, [isAdaptiveTextSlide]);
+
+  // Synchronously fit text inside the bounded display container before paint (zero flicker)
+  useLayoutEffect(() => {
+    if (!isAdaptiveTextSlide) return;
+    const containerEl = textContainerRef.current;
+    const innerEl = textInnerRef.current;
+    const bodyEl = textBodyRef.current;
+    if (!containerEl || !innerEl || !bodyEl) return;
+
+    const range = computeTargetFontRange({
+      text: activeDisplayText,
+      mode: isScriptureCategory ? 'scripture' : 'lyrics',
+      configuredFontSize: activeConfiguredFontSize,
+      viewportWidth: containerEl.clientWidth || window.innerWidth,
+      viewportHeight: containerEl.clientHeight || window.innerHeight,
+      preferredLineHeight: isScriptureCategory ? undefined : (theme.lineHeight || 1.42),
+    });
+
+    const next = fitTextToContainer(containerEl, innerEl, bodyEl, range);
+    setFittedTextMetrics((prev) =>
+      prev.fontSize === next.fontSize && prev.lineHeight === next.lineHeight
+        ? prev
+        : next,
+    );
+  }, [
+    isAdaptiveTextSlide,
+    activeDisplayText,
+    citationRef,
+    state.title,
+    isScriptureCategory,
+    activeConfiguredFontSize,
+    scriptureFormat.bodyFontFamily,
+    scriptureFormat.bodyFontStyle,
+    scriptureFormat.showTitle,
+    scriptureFormat.titleFontSize,
+    scriptureFormat.titlePosition,
+    lyricsFormat.bodyFontFamily,
+    lyricsFormat.bodyFontStyle,
+    lyricsFormat.bodyFontWeight,
+    lyricsFormat.bodyTextTransform,
+    lyricsFormat.showTitle,
+    lyricsFormat.titleFontSize,
+    theme.fontFamily,
+    theme.fontWeight,
+    theme.fontStyle,
+    theme.lineHeight,
+    theme.letterSpacing,
+    topSafeInset,
+    bottomSafeInset,
+    containerResizeTick,
+  ]);
+
+  const isCompactFit = fittedTextMetrics.fontSize <= 34;
 
   return (
     <div
@@ -470,38 +582,55 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
         </div>
       )}
 
-      {/* Broadcast Quick Ticker Alert Banner */}
+      {/* Broadcast Quick Ticker Alert Carousel */}
       {liveState.quickAlert && (
         <div className="quick-alert-banner">
-          ⚠️ {liveState.quickAlert}
+          <div className="display-alert-carousel-track">
+            <div className="display-alert-carousel-segment">
+              <span>{liveState.quickAlert}</span>
+              <span>{liveState.quickAlert}</span>
+              <span>{liveState.quickAlert}</span>
+            </div>
+            <div className="display-alert-carousel-segment" aria-hidden="true">
+              <span>{liveState.quickAlert}</span>
+              <span>{liveState.quickAlert}</span>
+              <span>{liveState.quickAlert}</span>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Live Prompt Message Banner */}
+      {/* Live Prompt Message Carousel */}
       {timerState.promptVisible && timerState.promptMessage && !liveState.isBlackout && (
         <div
           style={{
             position: 'absolute',
-            bottom: '2.5rem',
-            left: '50%',
-            transform: 'translateX(-50%)',
+            bottom: '1.75rem',
+            left: 0,
+            right: 0,
             background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.95), rgba(234, 88, 12, 0.95))',
             color: '#ffffff',
-            padding: '12px 28px',
-            borderRadius: '999px',
-            fontSize: '18px',
+            padding: '12px 0',
+            fontSize: '20px',
             fontWeight: 800,
             letterSpacing: '0.04em',
-            boxShadow: '0 10px 30px rgba(245, 158, 11, 0.5), 0 0 20px rgba(0, 0, 0, 0.6)',
+            boxShadow: '0 10px 30px rgba(245, 158, 11, 0.45), 0 0 20px rgba(0, 0, 0, 0.6)',
             zIndex: 50,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            animation: 'fadeIn 0.3s ease',
+            overflow: 'hidden',
           }}
         >
-          <AlertTriangle size={20} />
-          <span>{timerState.promptMessage}</span>
+          <div className="display-alert-carousel-track">
+            <div className="display-alert-carousel-segment">
+              <span>{timerState.promptMessage}</span>
+              <span>{timerState.promptMessage}</span>
+              <span>{timerState.promptMessage}</span>
+            </div>
+            <div className="display-alert-carousel-segment" aria-hidden="true">
+              <span>{timerState.promptMessage}</span>
+              <span>{timerState.promptMessage}</span>
+              <span>{timerState.promptMessage}</span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -921,6 +1050,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
         ) : (
           /* Normal Live Scripture / Worship Slide Text */
           <div
+            ref={!isPresentation ? textContainerRef : undefined}
             className={isPresentation ? 'hide-scrollbar' : undefined}
             style={{
               maxWidth: isPresentation ? '100%' : '1360px',
@@ -930,54 +1060,47 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                 : undefined,
               maxHeight: isPresentation
                 ? (hasTopBar ? `calc(100vh - ${headerHeight}px)` : '100vh')
-                : undefined,
-              flex: isPresentation ? 1 : undefined,
+                : '100%',
+              flex: 1,
+              minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
               alignItems: isScriptureCategory
                 ? (scriptureFormat.textAlign === 'left' ? 'flex-start' : scriptureFormat.textAlign === 'right' ? 'flex-end' : 'center')
                 : (lyricsFormat.textAlign === 'left' ? 'flex-start' : lyricsFormat.textAlign === 'right' ? 'flex-end' : 'center'),
-              justifyContent: isPresentation ? 'center' : undefined,
+              justifyContent: isPresentation
+                ? 'center'
+                : (isScriptureCategory
+                  ? (scriptureFormat.verticalAlign === 'top'
+                      ? 'flex-start'
+                      : scriptureFormat.verticalAlign === 'bottom'
+                        ? 'flex-end'
+                        : 'center')
+                  : (lyricsFormat.verticalAlign === 'top'
+                      ? 'flex-start'
+                      : lyricsFormat.verticalAlign === 'bottom'
+                        ? 'flex-end'
+                        : 'center')),
               textAlign: isScriptureCategory ? scriptureFormat.textAlign : lyricsFormat.textAlign,
               opacity: fading ? 0 : 1,
               transform: isPresentation
                 ? 'none'
                 : (fading ? 'translateY(10px) scale(0.98)' : 'translateY(0) scale(1)'),
               transition: 'opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-              padding: isPresentation ? '0.75rem 1.5rem' : '2rem 1.5rem',
+              padding: isPresentation ? '0.75rem 1.5rem' : '0.75rem 1.5rem',
               boxSizing: 'border-box',
-              overflow: isPresentation ? 'hidden' : undefined,
+              overflow: 'hidden',
               scrollbarWidth: isPresentation ? 'none' : undefined,
               msOverflowStyle: isPresentation ? 'none' : undefined,
               marginTop: isPresentation
                 ? (hasTopBar ? `${headerHeight}px` : '0')
-                : (isScriptureCategory
-                  ? (scriptureFormat.verticalAlign === 'top'
-                      ? (hasTopBar ? '6.5rem' : '2.5rem')
-                      : scriptureFormat.verticalAlign === 'bottom'
-                        ? 'auto'
-                        : (hasTopBar ? '5.5rem' : '0'))
-                  : (lyricsFormat.verticalAlign === 'top'
-                      ? (hasTopBar ? '6.5rem' : '2.5rem')
-                      : lyricsFormat.verticalAlign === 'bottom'
-                        ? 'auto'
-                        : (hasTopBar ? '5.5rem' : '0'))),
+                : `${Math.max(0, topSafeInset - rootPadY)}px`,
               marginBottom: isPresentation
                 ? 0
-                : (isScriptureCategory
-                  ? (scriptureFormat.verticalAlign === 'bottom'
-                      ? ((!liveState.isBlackout && nextScripturePreview) ? '6rem' : '2.5rem')
-                      : scriptureFormat.verticalAlign === 'top'
-                        ? 'auto'
-                        : '0')
-                  : (lyricsFormat.verticalAlign === 'bottom'
-                      ? ((!liveState.isBlackout && displayedNext) ? '6rem' : '2.5rem')
-                      : lyricsFormat.verticalAlign === 'top'
-                        ? 'auto'
-                        : '0')),
+                : `${Math.max(0, bottomSafeInset - rootPadY)}px`,
               ...(effectiveOverlay && !isMediaOrPresentation && {
                 background: 'rgba(0, 0, 0, 0.65)',
-                padding: '2rem 3rem',
+                padding: '1.5rem 2.5rem',
                 borderRadius: '20px',
                 backdropFilter: 'blur(14px)',
                 border: '1px solid rgba(255, 255, 255, 0.18)',
@@ -988,6 +1111,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
             {/* Scripture Specific Layout (Flanked Title at Top + Adaptive Verse) */}
             {isScriptureCategory ? (
               <div
+                ref={textInnerRef}
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
@@ -1004,7 +1128,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                       alignItems: 'center',
                       justifyContent: scriptureFormat.textAlign === 'left' ? 'flex-start' : scriptureFormat.textAlign === 'right' ? 'flex-end' : 'center',
                       gap: '24px',
-                      marginBottom: '1.75rem',
+                      marginBottom: isCompactFit ? '0.85rem' : '1.5rem',
                       width: '100%',
                     }}
                   >
@@ -1012,7 +1136,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                     <span
                       style={{
                         fontFamily: scriptureFormat.titleFontFamily || theme.fontFamily || 'Montserrat, sans-serif',
-                        fontSize: `clamp(${Math.round(scriptureFormat.titleFontSize * 0.75)}px, 2.4vw, ${scriptureFormat.titleFontSize}px)`,
+                        fontSize: `clamp(${Math.round(scriptureFormat.titleFontSize * (isCompactFit ? 0.65 : 0.75))}px, ${isCompactFit ? '2vw' : '2.4vw'}, ${isCompactFit ? Math.round(scriptureFormat.titleFontSize * 0.85) : scriptureFormat.titleFontSize}px)`,
                         fontWeight: scriptureFormat.titleFontStyle.includes('bold') ? 800 : 500,
                         fontStyle: scriptureFormat.titleFontStyle.includes('italic') ? 'italic' : 'normal',
                         color: scriptureFormat.titleFontColor || theme.accentColor || '#38bdf8',
@@ -1029,18 +1153,20 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
 
                 {/* Dynamic Auto-Adjusted Scripture Verse Text */}
                 <div
+                  ref={textBodyRef}
                   style={{
                     fontFamily: scriptureFormat.bodyFontFamily || theme.fontFamily || '"Playfair Display", "Merriweather", "Georgia", serif',
-                    fontSize: dynamicScriptureFontSize,
+                    fontSize: `${fittedTextMetrics.fontSize}px`,
                     fontWeight: scriptureFormat.bodyFontStyle.includes('bold') ? 700 : 500,
                     fontStyle: scriptureFormat.bodyFontStyle.includes('italic') ? 'italic' : 'normal',
                     color: scriptureFormat.bodyFontColor || '#ffffff',
-                    lineHeight: dynamicLineHeight,
+                    lineHeight: fittedTextMetrics.lineHeight,
                     letterSpacing: '-0.015em',
                     textShadow: combinedTextShadow !== 'none' ? combinedTextShadow : '0 2px 20px rgba(0, 0, 0, 0.9)',
                     whiteSpace: 'pre-line',
                     wordBreak: 'break-word',
                     maxWidth: '1440px',
+                    width: '100%',
                     textAlign: scriptureFormat.textAlign,
                   }}
                 >
@@ -1055,7 +1181,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                       alignItems: 'center',
                       justifyContent: scriptureFormat.textAlign === 'left' ? 'flex-start' : scriptureFormat.textAlign === 'right' ? 'flex-end' : 'center',
                       gap: '24px',
-                      marginTop: '1.75rem',
+                      marginTop: isCompactFit ? '0.85rem' : '1.5rem',
                       width: '100%',
                     }}
                   >
@@ -1063,7 +1189,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                     <span
                       style={{
                         fontFamily: scriptureFormat.titleFontFamily || theme.fontFamily || 'Montserrat, sans-serif',
-                        fontSize: `clamp(${Math.round(scriptureFormat.titleFontSize * 0.75)}px, 2.4vw, ${scriptureFormat.titleFontSize}px)`,
+                        fontSize: `clamp(${Math.round(scriptureFormat.titleFontSize * (isCompactFit ? 0.65 : 0.75))}px, ${isCompactFit ? '2vw' : '2.4vw'}, ${isCompactFit ? Math.round(scriptureFormat.titleFontSize * 0.85) : scriptureFormat.titleFontSize}px)`,
                         fontWeight: scriptureFormat.titleFontStyle.includes('bold') ? 800 : 500,
                         fontStyle: scriptureFormat.titleFontStyle.includes('italic') ? 'italic' : 'normal',
                         color: scriptureFormat.titleFontColor || theme.accentColor || '#38bdf8',
@@ -1308,6 +1434,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
             ) : (
               /* General Song / Hymn Slide Text */
               <div
+                ref={textInnerRef}
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
@@ -1320,13 +1447,13 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                   <div
                     style={{
                       fontFamily: lyricsFormat.titleFontFamily || theme.fontFamily,
-                      fontSize: `clamp(${Math.round(lyricsFormat.titleFontSize * 0.75)}px, 2.2vw, ${lyricsFormat.titleFontSize}px)`,
+                      fontSize: `clamp(${Math.round(lyricsFormat.titleFontSize * (isCompactFit ? 0.65 : 0.75))}px, ${isCompactFit ? '1.9vw' : '2.2vw'}, ${isCompactFit ? Math.round(lyricsFormat.titleFontSize * 0.85) : lyricsFormat.titleFontSize}px)`,
                       fontWeight: lyricsFormat.titleFontStyle.includes('bold') ? 800 : 600,
                       fontStyle: lyricsFormat.titleFontStyle.includes('italic') ? 'italic' : 'normal',
                       color: lyricsFormat.titleFontColor || '#f59e0b',
                       textTransform: 'uppercase',
                       letterSpacing: '0.08em',
-                      marginBottom: '1.25rem',
+                      marginBottom: isCompactFit ? '0.65rem' : '1.1rem',
                       textShadow: combinedTextShadow !== 'none' ? combinedTextShadow : '0 2px 10px rgba(0, 0, 0, 0.9)',
                     }}
                   >
@@ -1334,20 +1461,22 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                   </div>
                 )}
 
-                {/* Lyrics Body */}
+                {/* Lyrics Body (Dynamically Auto-Fitted to Display Container) */}
                 <div
+                  ref={textBodyRef}
                   style={{
                     fontFamily: lyricsFormat.bodyFontFamily || theme.fontFamily,
-                    fontSize: `${lyricsFormat.bodyFontSize || theme.fontSize}px`,
+                    fontSize: `${fittedTextMetrics.fontSize}px`,
                     fontWeight: lyricsFormat.bodyFontStyle.includes('bold') ? 800 : (lyricsFormat.bodyFontWeight || theme.fontWeight || 700),
                     fontStyle: lyricsFormat.bodyFontStyle.includes('italic') ? 'italic' : (theme.fontStyle || 'normal'),
                     textTransform: lyricsFormat.bodyTextTransform || theme.textTransform || 'none',
                     color: lyricsFormat.bodyFontColor || theme.textColor || '#ffffff',
-                    lineHeight: theme.lineHeight || 1.45,
+                    lineHeight: fittedTextMetrics.lineHeight,
                     letterSpacing: `${theme.letterSpacing || 0.5}px`,
                     textShadow: combinedTextShadow,
                     whiteSpace: 'pre-line',
                     wordBreak: 'break-word',
+                    width: '100%',
                     textAlign: lyricsFormat.textAlign,
                   }}
                 >
