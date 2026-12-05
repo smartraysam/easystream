@@ -177,6 +177,7 @@ export const App: React.FC = () => {
         onSaveLibraryItem={saveLibraryItem}
         onDeleteLibraryItem={deleteLibraryItem}
         onAddToSchedule={handleAddToSchedule}
+        onLoadScheduleItem={loadScheduleItem}
         onUpdateSchedule={updateSchedule}
         onRemoveFromSchedule={handleRemoveFromSchedule}
       />

@@ -11,6 +11,8 @@ import {
   Megaphone,
   Bookmark,
   Tv,
+  Clock,
+  ListOrdered,
 } from 'lucide-react';
 import { ScheduleItem, ScheduleCategory } from '../types';
 
@@ -118,6 +120,8 @@ export const ScheduleItemEditorModal: React.FC<ScheduleItemEditorModalProps> = (
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ScheduleCategory>(defaultCategory);
   const [content, setContent] = useState('');
+  const [durationMin, setDurationMin] = useState<string>('');
+  const [orderInput, setOrderInput] = useState<string>('');
   const [splitMode, setSplitMode] = useState<'paragraph' | 'line' | 'single'>('paragraph');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -131,10 +135,22 @@ export const ScheduleItemEditorModal: React.FC<ScheduleItemEditorModalProps> = (
         setTitle(initialItem.title || '');
         setCategory(initialItem.category || 'custom');
         setContent(initialItem.lines?.join('\n\n') || '');
+        setDurationMin(
+          typeof initialItem.durationSec === 'number' && initialItem.durationSec > 0
+            ? String(Math.round(initialItem.durationSec / 60))
+            : ''
+        );
+        setOrderInput(
+          typeof initialItem.order === 'number' && initialItem.order > 0
+            ? String(initialItem.order)
+            : ''
+        );
       } else {
         setTitle('');
         setCategory(defaultCategory);
         setContent('');
+        setDurationMin('');
+        setOrderInput('');
       }
       setSplitMode('paragraph');
       setErrorMessage(null);
@@ -227,6 +243,16 @@ export const ScheduleItemEditorModal: React.FC<ScheduleItemEditorModalProps> = (
 
     const slides = previewSlides.length > 0 ? previewSlides : [trimmedTitle];
 
+    const parsedDurationMin = durationMin.trim() ? Number(durationMin.trim()) : NaN;
+    const durationSec =
+      Number.isFinite(parsedDurationMin) && parsedDurationMin > 0
+        ? Math.round(parsedDurationMin * 60)
+        : undefined;
+
+    const parsedOrder = orderInput.trim() ? parseInt(orderInput.trim(), 10) : NaN;
+    const order =
+      Number.isFinite(parsedOrder) && parsedOrder > 0 ? parsedOrder : undefined;
+
     const item: ScheduleItem = {
       id: initialItem?.id || `sched-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       libraryItemId: initialItem?.libraryItemId,
@@ -234,6 +260,8 @@ export const ScheduleItemEditorModal: React.FC<ScheduleItemEditorModalProps> = (
       category,
       lines: slides,
       themeOverride: initialItem?.themeOverride,
+      ...(durationSec !== undefined ? { durationSec } : {}),
+      ...(order !== undefined ? { order } : {}),
     };
 
     return item;
@@ -517,6 +545,170 @@ export const ScheduleItemEditorModal: React.FC<ScheduleItemEditorModalProps> = (
               )}
             </div>
 
+            {/* Optional Countdown Duration & Order */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1.4fr 0.85fr',
+                gap: '12px',
+                padding: '10px 12px',
+                background: 'rgba(15, 23, 42, 0.55)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                borderRadius: '8px',
+              }}
+            >
+              {/* Countdown Duration (minutes) */}
+              <div>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    color: '#94a3b8',
+                    letterSpacing: '0.05em',
+                    marginBottom: '6px',
+                  }}
+                >
+                  <Clock size={11} color="#38bdf8" />
+                  <span>Countdown (min)</span>
+                  <span style={{ color: '#64748b', fontWeight: 500, textTransform: 'none' }}>(Optional)</span>
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="number"
+                    min={0}
+                    max={480}
+                    step={1}
+                    value={durationMin}
+                    onChange={(e) => setDurationMin(e.target.value)}
+                    placeholder="e.g. 15"
+                    style={{
+                      width: '86px',
+                      boxSizing: 'border-box',
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      borderRadius: '6px',
+                      padding: '6px 9px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      color: '#f8fafc',
+                      outline: 'none',
+                    }}
+                  />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                    {[5, 10, 15, 20, 30, 45].map((mins) => {
+                      const active = durationMin.trim() === String(mins);
+                      return (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() => setDurationMin(active ? '' : String(mins))}
+                          style={{
+                            padding: '3px 6px',
+                            borderRadius: '4px',
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: active ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255, 255, 255, 0.05)',
+                            border: active ? '1px solid #38bdf8' : '1px solid rgba(255, 255, 255, 0.1)',
+                            color: active ? '#38bdf8' : '#94a3b8',
+                            transition: 'all 0.12s ease',
+                          }}
+                        >
+                          {mins}m
+                        </button>
+                      );
+                    })}
+                    {durationMin.trim() !== '' && (
+                      <button
+                        type="button"
+                        onClick={() => setDurationMin('')}
+                        title="Clear duration"
+                        style={{
+                          padding: '3px 6px',
+                          borderRadius: '4px',
+                          fontSize: '10px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          background: 'rgba(239, 68, 68, 0.12)',
+                          border: '1px solid rgba(239, 68, 68, 0.3)',
+                          color: '#fca5a5',
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Sequence Order */}
+              <div>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    color: '#94a3b8',
+                    letterSpacing: '0.05em',
+                    marginBottom: '6px',
+                  }}
+                >
+                  <ListOrdered size={11} color="#f59e0b" />
+                  <span>Order</span>
+                  <span style={{ color: '#64748b', fontWeight: 500, textTransform: 'none' }}>(Optional)</span>
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={orderInput}
+                    onChange={(e) => setOrderInput(e.target.value)}
+                    placeholder="e.g. 1"
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      borderRadius: '6px',
+                      padding: '6px 9px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      color: '#f8fafc',
+                      outline: 'none',
+                    }}
+                  />
+                  {orderInput.trim() !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderInput('')}
+                      title="Clear order"
+                      style={{
+                        padding: '4px 7px',
+                        borderRadius: '4px',
+                        fontSize: '10px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        background: 'rgba(239, 68, 68, 0.12)',
+                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        color: '#fca5a5',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Quick Header Tags */}
             {currentCatOption.tags && currentCatOption.tags.length > 0 && (
               <div>
@@ -679,19 +871,51 @@ export const ScheduleItemEditorModal: React.FC<ScheduleItemEditorModalProps> = (
                   Slide Deck Preview
                 </span>
               </div>
-              <span
-                style={{
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  color: '#38bdf8',
-                  background: 'rgba(56, 189, 248, 0.12)',
-                  border: '1px solid rgba(56, 189, 248, 0.3)',
-                  padding: '2px 8px',
-                  borderRadius: '10px',
-                }}
-              >
-                {previewSlides.length} Slide{previewSlides.length === 1 ? '' : 's'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                {Number(orderInput) > 0 && (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      color: '#fbbf24',
+                      background: 'rgba(245, 158, 11, 0.14)',
+                      border: '1px solid rgba(245, 158, 11, 0.35)',
+                      padding: '2px 7px',
+                      borderRadius: '10px',
+                    }}
+                  >
+                    #{parseInt(orderInput, 10)}
+                  </span>
+                )}
+                {Number(durationMin) > 0 && (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      color: '#34d399',
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      padding: '2px 7px',
+                      borderRadius: '10px',
+                    }}
+                  >
+                    {Math.round(Number(durationMin))} min
+                  </span>
+                )}
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: '#38bdf8',
+                    background: 'rgba(56, 189, 248, 0.12)',
+                    border: '1px solid rgba(56, 189, 248, 0.3)',
+                    padding: '2px 8px',
+                    borderRadius: '10px',
+                  }}
+                >
+                  {previewSlides.length} Slide{previewSlides.length === 1 ? '' : 's'}
+                </span>
+              </div>
             </div>
 
             {/* Slide Cards Scroll View */}

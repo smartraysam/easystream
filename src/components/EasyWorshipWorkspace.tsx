@@ -34,6 +34,7 @@ import {
   Sliders,
   Eye,
   CheckCircle2,
+  Clock,
 } from "lucide-react";
 import {
   AppState,
@@ -108,6 +109,7 @@ interface EasyWorshipWorkspaceProps {
   onSaveLibraryItem?: (item: LibraryItem) => void;
   onDeleteLibraryItem?: (id: string) => void;
   onAddToSchedule?: (item: LibraryItem) => void;
+  onLoadScheduleItem?: (index: number) => void;
   onUpdateSchedule?: (items: ScheduleItem[]) => void;
   onRemoveFromSchedule?: (id: string) => void;
   onOpenSongEditor?: () => void;
@@ -133,6 +135,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   onSaveLibraryItem,
   onDeleteLibraryItem,
   onAddToSchedule,
+  onLoadScheduleItem,
   onUpdateSchedule,
   onRemoveFromSchedule,
   onOpenSongEditor,
@@ -402,6 +405,33 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     showScheduleAlert(`Added "${item.title}" to schedule`);
   };
 
+  // Non-destructive sort: items with an explicit optional `order` sort ascending first
+  // (prioritizing a newly saved/edited item on ties); unordered items keep their relative order after them.
+  const sortScheduleItemsByOptionalOrder = (
+    items: ScheduleItem[],
+    prioritizedId?: string,
+  ): ScheduleItem[] => {
+    const withIndex = items.map((entry, idx) => ({ entry, idx }));
+    withIndex.sort((a, b) => {
+      const aHasOrder = typeof a.entry.order === "number" && a.entry.order > 0;
+      const bHasOrder = typeof b.entry.order === "number" && b.entry.order > 0;
+      if (aHasOrder && bHasOrder) {
+        if (a.entry.order! !== b.entry.order!) {
+          return a.entry.order! - b.entry.order!;
+        }
+        if (prioritizedId) {
+          if (a.entry.id === prioritizedId) return -1;
+          if (b.entry.id === prioritizedId) return 1;
+        }
+        return a.idx - b.idx;
+      }
+      if (aHasOrder) return -1;
+      if (bHasOrder) return 1;
+      return a.idx - b.idx;
+    });
+    return withIndex.map((w) => w.entry);
+  };
+
   // Save / Update Item from Schedule Item Modal
   const handleSaveScheduleEditorItem = (item: ScheduleItem) => {
     const exists = currentScheduleItems.some((i) => i.id === item.id);
@@ -413,6 +443,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
       updatedList = [...currentScheduleItems, item];
       showScheduleAlert(`Added "${item.title}" to schedule`);
     }
+
+    updatedList = sortScheduleItemsByOptionalOrder(updatedList, item.id);
 
     if (onUpdateSchedule) {
       onUpdateSchedule(updatedList);
@@ -441,28 +473,41 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
 
   // Save & Go Live directly from Schedule Item Modal
   const handleScheduleEditorGoLive = (item: ScheduleItem) => {
-    const subtitle =
-      item.category === "song"
-        ? "Worship"
-        : item.category === "prayer"
-        ? "Prayer"
-        : item.category === "ministration"
-        ? "Ministration"
-        : item.category === "announcement"
-        ? "Announcement"
-        : item.category === "hymn"
-        ? "Hymn"
-        : "";
-
-    onSetLines(
-      item.title,
-      subtitle,
-      item.lines,
-      item.category as any,
+    const exists = currentScheduleItems.some((i) => i.id === item.id);
+    const nextList = sortScheduleItemsByOptionalOrder(
+      exists
+        ? currentScheduleItems.map((i) => (i.id === item.id ? item : i))
+        : [...currentScheduleItems, item],
+      item.id,
     );
-    onJumpTo(0);
-    if (state.liveState.isClearText) {
-      onUpdateLiveState({ isClearText: false });
+    const targetIdx = nextList.findIndex((i) => i.id === item.id);
+
+    if (onLoadScheduleItem && targetIdx >= 0) {
+      onLoadScheduleItem(targetIdx);
+    } else {
+      const subtitle =
+        item.category === "song"
+          ? "Worship"
+          : item.category === "prayer"
+          ? "Prayer"
+          : item.category === "ministration"
+          ? "Ministration"
+          : item.category === "announcement"
+          ? "Announcement"
+          : item.category === "hymn"
+          ? "Hymn"
+          : "";
+
+      onSetLines(
+        item.title,
+        subtitle,
+        item.lines,
+        item.category as any,
+      );
+      onJumpTo(0);
+      if (state.liveState.isClearText) {
+        onUpdateLiveState({ isClearText: false });
+      }
     }
     setLiveFeedback(true);
     setTimeout(() => setLiveFeedback(false), 2000);
@@ -2265,6 +2310,23 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     const targetCurIdx =
       typeof overrideCurIdx === "number" ? overrideCurIdx : previewItem.cur || 0;
 
+    // If the previewed item belongs to the active schedule, load via server schedule handler
+    // so activeScheduleIndex and any optional item countdown stay in sync on all displays.
+    if (onLoadScheduleItem && previewItem.id) {
+      const matchedScheduleIdx = currentScheduleItems.findIndex(
+        (i) => i.id === previewItem.id,
+      );
+      if (matchedScheduleIdx >= 0) {
+        onLoadScheduleItem(matchedScheduleIdx);
+        if (targetCurIdx > 0) {
+          onJumpTo(targetCurIdx);
+        }
+        setLiveFeedback(true);
+        setTimeout(() => setLiveFeedback(false), 2000);
+        return;
+      }
+    }
+
     if (isBlankScreenItem(previewItem)) {
       onSetLines("BLANK SCREEN", "", [""], "custom");
       onJumpTo(0);
@@ -2989,8 +3051,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 </div>
               </div>
             ) : (
-            currentScheduleItems.map((item) => {
+            currentScheduleItems.map((item, idx) => {
               const isSelected = selectedScheduleId === item.id;
+              const isLiveScheduleItem = idx === state.activeScheduleIndex;
+              const hasOrder = typeof item.order === "number" && item.order > 0;
+              const hasDuration = typeof item.durationSec === "number" && item.durationSec > 0;
+              const durationMins = hasDuration ? Math.max(1, Math.round(item.durationSec! / 60)) : 0;
               const firstPayload = parseSlidePayload(item.lines?.[0] || "");
               const catColor =
                 item.category === "scripture"
@@ -3033,7 +3099,9 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       lines: item.lines,
                       cur: 0,
                     });
-                    if (isBlankScreenItem(item)) {
+                    if (onLoadScheduleItem) {
+                      onLoadScheduleItem(idx);
+                    } else if (isBlankScreenItem(item)) {
                       onSetLines("BLANK SCREEN", "", [""], "custom");
                       onJumpTo(0);
                       onUpdateLiveState({ isBlackout: true, isClearText: false });
@@ -3146,25 +3214,69 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                       flex: 1,
                     }}
                   >
-                    <span
+                    <div
                       style={{
-                        fontSize: "11px",
-                        fontWeight: 700,
-                        color: isSelected ? "#ffffff" : "#e2e8f0",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        lineHeight: 1.25,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        minWidth: 0,
                       }}
                     >
-                      {item.title}
-                    </span>
+                      {hasOrder && (
+                        <span
+                          title={`Order #${item.order}`}
+                          style={{
+                            fontSize: "9px",
+                            fontWeight: 800,
+                            color: "#fbbf24",
+                            background: "rgba(245, 158, 11, 0.16)",
+                            border: "1px solid rgba(245, 158, 11, 0.35)",
+                            borderRadius: "4px",
+                            padding: "0 4px",
+                            lineHeight: 1.4,
+                            flexShrink: 0,
+                          }}
+                        >
+                          #{item.order}
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          color: isSelected ? "#ffffff" : "#e2e8f0",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        {item.title}
+                      </span>
+                      {isLiveScheduleItem && (
+                        <span
+                          style={{
+                            fontSize: "8px",
+                            fontWeight: 800,
+                            color: "#ffffff",
+                            background: "#ef4444",
+                            borderRadius: "3px",
+                            padding: "1px 4px",
+                            letterSpacing: "0.05em",
+                            flexShrink: 0,
+                          }}
+                        >
+                          LIVE
+                        </span>
+                      )}
+                    </div>
                     <div
                       style={{
                         display: "flex",
                         alignItems: "center",
                         gap: "6px",
                         marginTop: "2px",
+                        flexWrap: "wrap",
                       }}
                     >
                       <span
@@ -3194,6 +3306,25 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                           ? "slide"
                           : "slides"}
                       </span>
+                      {hasDuration && (
+                        <>
+                          <span style={{ fontSize: "9px", color: "#64748b" }}>•</span>
+                          <span
+                            title={`Countdown: ${durationMins} min`}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "3px",
+                              fontSize: "9px",
+                              fontWeight: 700,
+                              color: "#34d399",
+                            }}
+                          >
+                            <Clock size={9} />
+                            {durationMins}m
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 

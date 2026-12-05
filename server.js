@@ -582,7 +582,11 @@ function loadScheduleItem(sessionId, index) {
     state.playing = false;
     state.lineStartedAt = null;
     state.lineDurationMs = null;
-    saveStoreToDisk();
+    if (typeof item.durationSec === "number" && item.durationSec > 0) {
+      startTimer(sessionId, item.durationSec, item.title);
+    } else {
+      saveStoreToDisk();
+    }
   }
 }
 
@@ -1878,7 +1882,17 @@ wss.on("connection", (ws, req) => {
       case "updateSchedule":
         {
           const s = getSession(currentSessionId);
+          const activeId =
+            s.activeScheduleIndex >= 0 && s.activeScheduleIndex < s.schedule.length
+              ? s.schedule[s.activeScheduleIndex]?.id
+              : null;
           s.schedule = msg.items;
+          if (activeId) {
+            const newIdx = s.schedule.findIndex((item) => item.id === activeId);
+            s.activeScheduleIndex = newIdx;
+          } else if (s.activeScheduleIndex >= s.schedule.length) {
+            s.activeScheduleIndex = s.schedule.length > 0 ? 0 : -1;
+          }
           saveStoreToDisk();
         }
         break;

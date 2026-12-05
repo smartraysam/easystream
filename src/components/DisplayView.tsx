@@ -212,6 +212,26 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
   const isCritical = currentTimerSec <= timerState.criticalThresholdSec && !isOvertime;
   const isWarning = currentTimerSec <= timerState.warningThresholdSec && !isCritical && !isOvertime;
 
+  // Upcoming schedule item for 5-minute (300s) alert carousel
+  const nextScheduleItem =
+    Array.isArray(state.schedule) &&
+    state.activeScheduleIndex >= 0 &&
+    state.activeScheduleIndex + 1 < state.schedule.length
+      ? state.schedule[state.activeScheduleIndex + 1]
+      : null;
+
+  const NEXT_SCHEDULE_ALERT_THRESHOLD_SEC = 300;
+  const nextScheduleAlertText =
+    !liveState.isBlackout &&
+    timerState.status === 'running' &&
+    currentTimerSec <= NEXT_SCHEDULE_ALERT_THRESHOLD_SEC &&
+    nextScheduleItem?.title?.trim()
+      ? `Next: ${nextScheduleItem.title.trim()}`
+      : null;
+
+  const activeBannerAlert = liveState.quickAlert || nextScheduleAlertText;
+  const isNextScheduleAlert = !liveState.quickAlert && Boolean(nextScheduleAlertText);
+
   const absSec = Math.abs(currentTimerSec);
   const timerHours = Math.floor(absSec / 3600);
   const timerMins = Math.floor((absSec % 3600) / 60);
@@ -371,16 +391,22 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
   const timerScale = Math.max(0.5, Math.min(3.0, (timerState.fontSizeScale || 100) / 100));
 
   const activeDisplayText = isScriptureCategory ? cleanVerseText : displayedLine;
-  const activeConfiguredFontSize = isScriptureCategory
-    ? (scriptureFormat.bodyFontSize || 52)
-    : (lyricsFormat.bodyFontSize || theme.fontSize || 48);
+  const activeVerticalAlign = isScriptureCategory
+    ? scriptureFormat.verticalAlign
+    : lyricsFormat.verticalAlign;
+  const isBottomAligned = activeVerticalAlign === 'bottom';
+  const activeConfiguredFontSize = isBottomAligned
+    ? 24
+    : isScriptureCategory
+      ? (scriptureFormat.bodyFontSize || 52)
+      : (lyricsFormat.bodyFontSize || theme.fontSize || 48);
 
   const textContainerRef = useRef<HTMLDivElement>(null);
   const textInnerRef = useRef<HTMLDivElement>(null);
   const textBodyRef = useRef<HTMLDivElement>(null);
   const [containerResizeTick, setContainerResizeTick] = useState(0);
 
-  const targetFontRange = computeTargetFontRange({
+  const rawTargetFontRange = computeTargetFontRange({
     text: activeDisplayText,
     mode: isScriptureCategory ? 'scripture' : 'lyrics',
     configuredFontSize: activeConfiguredFontSize,
@@ -388,6 +414,13 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 720,
     preferredLineHeight: isScriptureCategory ? undefined : (theme.lineHeight || 1.42),
   });
+  const targetFontRange = isBottomAligned
+    ? {
+        ...rawTargetFontRange,
+        idealMaxPx: Math.min(rawTargetFontRange.idealMaxPx, 24),
+        initialPx: Math.min(rawTargetFontRange.initialPx, 24),
+      }
+    : rawTargetFontRange;
 
   const [fittedTextMetrics, setFittedTextMetrics] = useState<{
     fontSize: number;
@@ -416,7 +449,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
   const rootPadY = effectiveOverlay || theme.displayMode === 'lower-third' ? 40 : 56;
   const topSafeInset = hasTopBar
     ? Math.max(headerHeight + 12, rootPadY)
-    : liveState.quickAlert
+    : activeBannerAlert
       ? Math.max(58, rootPadY)
       : rootPadY;
 
@@ -472,7 +505,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     const bodyEl = textBodyRef.current;
     if (!containerEl || !innerEl || !bodyEl) return;
 
-    const range = computeTargetFontRange({
+    const rawRange = computeTargetFontRange({
       text: activeDisplayText,
       mode: isScriptureCategory ? 'scripture' : 'lyrics',
       configuredFontSize: activeConfiguredFontSize,
@@ -480,6 +513,13 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
       viewportHeight: containerEl.clientHeight || window.innerHeight,
       preferredLineHeight: isScriptureCategory ? undefined : (theme.lineHeight || 1.42),
     });
+    const range = isBottomAligned
+      ? {
+          ...rawRange,
+          idealMaxPx: Math.min(rawRange.idealMaxPx, 24),
+          initialPx: Math.min(rawRange.initialPx, 24),
+        }
+      : rawRange;
 
     const next = fitTextToContainer(containerEl, innerEl, bodyEl, range);
     setFittedTextMetrics((prev) =>
@@ -493,6 +533,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     citationRef,
     state.title,
     isScriptureCategory,
+    isBottomAligned,
     activeConfiguredFontSize,
     scriptureFormat.bodyFontFamily,
     scriptureFormat.bodyFontStyle,
@@ -582,19 +623,19 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
         </div>
       )}
 
-      {/* Broadcast Quick Ticker Alert Carousel */}
-      {liveState.quickAlert && (
-        <div className="quick-alert-banner">
+      {/* Broadcast Quick Ticker Alert Carousel (Manual alert takes priority; auto "Next:" at <= 5:00) */}
+      {activeBannerAlert && (
+        <div className={`quick-alert-banner ${isNextScheduleAlert ? 'quick-alert-banner--next' : ''}`}>
           <div className="display-alert-carousel-track">
             <div className="display-alert-carousel-segment">
-              <span>{liveState.quickAlert}</span>
-              <span>{liveState.quickAlert}</span>
-              <span>{liveState.quickAlert}</span>
+              <span>{activeBannerAlert}</span>
+              <span>{activeBannerAlert}</span>
+              <span>{activeBannerAlert}</span>
             </div>
             <div className="display-alert-carousel-segment" aria-hidden="true">
-              <span>{liveState.quickAlert}</span>
-              <span>{liveState.quickAlert}</span>
-              <span>{liveState.quickAlert}</span>
+              <span>{activeBannerAlert}</span>
+              <span>{activeBannerAlert}</span>
+              <span>{activeBannerAlert}</span>
             </div>
           </div>
         </div>

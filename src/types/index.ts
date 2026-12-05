@@ -161,6 +161,8 @@ export interface ScheduleItem {
   category: ScheduleCategory;
   lines: string[];
   themeOverride?: Partial<PresentationTheme>;
+  durationSec?: number; // Optional countdown duration in seconds (e.g. 900 for 15 min)
+  order?: number;       // Optional 1-based sequence order (e.g. 1, 2, 3...)
 }
 
 export interface Schedule {

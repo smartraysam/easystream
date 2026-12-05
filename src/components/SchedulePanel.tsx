@@ -11,7 +11,8 @@ import {
   Sparkles, 
   FileText,
   Save,
-  Check
+  Check,
+  Clock
 } from 'lucide-react';
 import { Schedule, ScheduleItem } from '../types';
 
@@ -275,12 +276,34 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
                         color: isActive ? '#ffffff' : '#e2e8f0',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
-                        textOverflow: 'ellipsis'
+                        textOverflow: 'ellipsis',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '5px',
                       }}>
-                        {item.title}
+                        {typeof item.order === 'number' && item.order > 0 && (
+                          <span style={{
+                            fontSize: '10px',
+                            fontWeight: 800,
+                            color: '#fbbf24',
+                            background: 'rgba(245, 158, 11, 0.15)',
+                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                            borderRadius: '4px',
+                            padding: '0 4px',
+                            flexShrink: 0,
+                          }}>
+                            #{item.order}
+                          </span>
+                        )}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.title}</span>
                       </div>
-                      <div style={{ fontSize: '10px', color: '#64748b' }}>
-                        {item.lines.length} slide{item.lines.length !== 1 ? 's' : ''}
+                      <div style={{ fontSize: '10px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span>{item.lines.length} slide{item.lines.length !== 1 ? 's' : ''}</span>
+                        {typeof item.durationSec === 'number' && item.durationSec > 0 && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: '#34d399', fontWeight: 700 }}>
+                            • <Clock size={10} /> {Math.max(1, Math.round(item.durationSec / 60))}m
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

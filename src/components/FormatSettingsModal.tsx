@@ -1194,7 +1194,13 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                         return (
                           <button
                             key={item.pos}
-                            onClick={() => updateScripture({ verticalAlign: item.pos })}
+                            onClick={() =>
+                              updateScripture(
+                                item.pos === 'bottom'
+                                  ? { verticalAlign: item.pos, bodyFontSize: 24 }
+                                  : { verticalAlign: item.pos }
+                              )
+                            }
                             style={{
                               padding: '8px 10px',
                               borderRadius: '8px',
@@ -1905,7 +1911,13 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                         return (
                           <button
                             key={item.pos}
-                            onClick={() => updateLyrics({ verticalAlign: item.pos })}
+                            onClick={() =>
+                              updateLyrics(
+                                item.pos === 'bottom'
+                                  ? { verticalAlign: item.pos, bodyFontSize: 24 }
+                                  : { verticalAlign: item.pos }
+                              )
+                            }
                             style={{
                               padding: '8px 10px',
                               borderRadius: '8px',

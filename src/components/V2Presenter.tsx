@@ -81,6 +81,7 @@ export interface V2PresenterProps {
   onSaveLibraryItem?: (item: LibraryItem) => void;
   onDeleteLibraryItem?: (id: string) => void;
   onAddToSchedule?: (item: LibraryItem) => void;
+  onLoadScheduleItem?: (index: number) => void;
   onUpdateSchedule?: (items: ScheduleItem[]) => void;
   onRemoveFromSchedule?: (id: string) => void;
 }
@@ -102,6 +103,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
   onSaveLibraryItem,
   onDeleteLibraryItem,
   onAddToSchedule,
+  onLoadScheduleItem,
   onUpdateSchedule,
   onRemoveFromSchedule,
 }) => {
@@ -1293,6 +1295,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
           onSaveLibraryItem={onSaveLibraryItem}
           onDeleteLibraryItem={onDeleteLibraryItem}
           onAddToSchedule={onAddToSchedule}
+          onLoadScheduleItem={onLoadScheduleItem}
           onUpdateSchedule={onUpdateSchedule}
           onRemoveFromSchedule={onRemoveFromSchedule}
           onOpenSongEditor={() => {

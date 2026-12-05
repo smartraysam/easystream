@@ -554,6 +554,11 @@ html, body, #root {
   letter-spacing: 0.04em;
 }
 
+.quick-alert-banner--next {
+  background: linear-gradient(90deg, #0284c7 0%, #2563eb 50%, #0284c7 100%);
+  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.55);
+}
+
 /* Modal Container */
 .modal-backdrop {
   position: fixed;
