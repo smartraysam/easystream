@@ -90,6 +90,88 @@ export function getSlideNextSummary(line: string | undefined | null): string {
  * - 'headings': 1 section/heading per page
  * - 'paragraphs': 1 paragraph per page
  */
+export type PresentationSplitMode = "normal" | "lines" | "smart" | "smart3";
+
+/**
+ * Split presentation slides (PPTX, DOCX, PDF) according to the chosen split mode:
+ * - 'normal': Original slides untouched.
+ * - 'lines':  1 bullet / line per slide (preserves slide heading & docType).
+ * - 'smart':  2 bullets / lines per slide (Smart 2).
+ * - 'smart3': 3 bullets / lines per slide (Smart 3).
+ *
+ * Pure image or PDF-iframe slides without text body/bullets are preserved as-is.
+ */
+export function splitPresentationSlides(
+  rawLines: string[],
+  mode: PresentationSplitMode = "normal",
+): string[] {
+  if (!rawLines || rawLines.length === 0 || mode === "normal") {
+    return rawLines || [];
+  }
+
+  const linesPerSlide = mode === "lines" ? 1 : mode === "smart3" ? 3 : 2;
+  const expanded: (SlidePayload | string)[] = [];
+
+  for (const raw of rawLines) {
+    const payload = parseSlidePayload(raw);
+    if (!payload) {
+      const textLines = raw
+        .split(/\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (textLines.length <= linesPerSlide) {
+        expanded.push(raw);
+      } else {
+        for (let i = 0; i < textLines.length; i += linesPerSlide) {
+          expanded.push(textLines.slice(i, i + linesPerSlide).join("\n"));
+        }
+      }
+      continue;
+    }
+
+    const bulletItems = (payload.bullets || []).map((b) => b.trim()).filter(Boolean);
+    const bodyLines = (payload.body || "")
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const units = bulletItems.length > 0 ? bulletItems : bodyLines;
+
+    if (payload.pdfUrl || units.length <= linesPerSlide) {
+      expanded.push({ ...payload });
+      continue;
+    }
+
+    const totalParts = Math.ceil(units.length / linesPerSlide);
+    for (let i = 0; i < units.length; i += linesPerSlide) {
+      const chunk = units.slice(i, i + linesPerSlide);
+      const partNum = Math.floor(i / linesPerSlide) + 1;
+      const baseHeading = payload.heading || "";
+      const heading =
+        baseHeading && totalParts > 1
+          ? `${baseHeading} (${partNum}/${totalParts})`
+          : baseHeading;
+
+      expanded.push({
+        ...payload,
+        heading,
+        body: chunk.join("\n"),
+        bullets: bulletItems.length > 0 ? chunk : undefined,
+      });
+    }
+  }
+
+  const totalPages = expanded.length;
+  return expanded.map((item, idx) => {
+    if (typeof item === "string") return item;
+    return encodeSlidePayload({
+      ...item,
+      pageNumber: idx + 1,
+      totalPages,
+    });
+  });
+}
+
 export function repaginateWordSlides(
   rawParagraphs: string[],
   docTitle: string,

@@ -53,9 +53,15 @@ import {
 } from "../data/bibleBooks";
 import { parseLyricsToSlides } from "../utils/lyricParser";
 import {
+  ScriptureSplitMode,
+  splitScriptureVerseToSlides,
+} from "../utils/scriptureSplitter";
+import {
   encodeSlidePayload,
   parseSlidePayload,
   repaginateWordSlides,
+  splitPresentationSlides,
+  PresentationSplitMode,
   importMediaFileToLibraryItem,
   importPresentationFileToLibraryItem,
   DEFAULT_MEDIA_ITEMS,
@@ -557,10 +563,16 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     if (e) e.stopPropagation();
     const clean = verseText.replace(/^\d+[\s:.]\s*/, "").trim();
     const fullRef = `${verseRef} (${version})`;
+    const slides = splitScriptureVerseToSlides(
+      clean,
+      fullRef,
+      scriptureSplitMode,
+      _includeReferenceOnSlide !== false,
+    );
     handleAddItemToSchedule({
       title: fullRef,
       category: "scripture",
-      lines: [`${fullRef}\n\n${clean}`],
+      lines: slides.length > 0 ? slides : [`${fullRef}\n\n${clean}`],
       author: version,
     });
   };
@@ -571,7 +583,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     e?: React.MouseEvent,
   ) => {
     if (e) e.stopPropagation();
-    const slides = parseLyricsToSlides(song.plainLyrics, "stanzas");
+    const slides = parseLyricsToSlides(song.plainLyrics, lyricsSplitMode);
     handleAddItemToSchedule({
       title: song.trackName,
       category: "song",
@@ -630,6 +642,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   const [_splitMode, _setSplitMode] = useState<"verse" | "double" | "full">(
     _initialSplitMode || "verse",
   );
+  const [scriptureSplitMode, setScriptureSplitMode] =
+    useState<ScriptureSplitMode>("normal");
   const [_includeReferenceOnSlide, _setIncludeReferenceOnSlide] = useState(
     _initialIncludeRef !== undefined ? _initialIncludeRef : true,
   );
@@ -719,7 +733,24 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     res: OnlineScriptureResult,
     mode: "verse" | "double" | "full" = _splitMode,
     withRef: boolean = _includeReferenceOnSlide !== false,
+    textSplitMode: ScriptureSplitMode = scriptureSplitMode,
   ): string[] => {
+    if (textSplitMode !== "normal") {
+      if (!res.verses || res.verses.length === 0) return [];
+      const bookChapterMatch = res.reference.match(/^([\d\s]*[A-Za-z\s]+?\s*\d+)/);
+      const baseBookChapter = bookChapterMatch ? bookChapterMatch[1].trim() : res.reference;
+      const slides: string[] = [];
+      for (const v of res.verses) {
+        const verseRef =
+          res.verses.length === 1
+            ? `${res.reference} (${res.version})`
+            : `${baseBookChapter}:${v.verse} (${res.version})`;
+        slides.push(
+          ...splitScriptureVerseToSlides(v.text, verseRef, textSplitMode, withRef),
+        );
+      }
+      return slides;
+    }
     if (_formatSlidesFromData) {
       return _formatSlidesFromData(res, mode, withRef);
     }
@@ -733,6 +764,108 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         : `${baseBookChapter}:${v.verse} (${res.version})`;
       return withRef ? `${verseRef}\n\n${cleanVerse}` : cleanVerse;
     });
+  };
+
+  // Compute starting slide index for a verse inside an active verse range
+  const getRangeSlideIndexForVerse = (
+    verses: OnlineScriptureVerse[],
+    targetVerse: number,
+    bookChapter: string,
+    version: string,
+    mode: ScriptureSplitMode = scriptureSplitMode,
+  ): number => {
+    let offset = 0;
+    for (const rv of verses) {
+      if (rv.verse === targetVerse) return offset;
+      const vRef = `${bookChapter}:${rv.verse} (${version})`;
+      offset += splitScriptureVerseToSlides(
+        rv.text,
+        vRef,
+        mode,
+        _includeReferenceOnSlide !== false,
+      ).length;
+    }
+    return 0;
+  };
+
+  // Handle Scripture Split Mode Change (Normal, 1 Line, Smart 2, Smart 3)
+  const handleScriptureSplitModeChange = (newMode: ScriptureSplitMode) => {
+    setScriptureSplitMode(newMode);
+    if (!scriptureResult || !scriptureResult.verses || scriptureResult.verses.length === 0) {
+      return;
+    }
+
+    const effectiveVersion = scriptureResult.version || selectedVersion;
+    const baseBook =
+      scriptureResult.reference
+        .match(/^([1-3]?\s*[a-zA-Z\s]+?\s*\d+)/)?.[1]
+        ?.trim() || scriptureResult.reference;
+
+    let refHeader = "";
+    let newSlides: string[] = [];
+
+    if (activeVerseRange) {
+      const rangeVerses = scriptureResult.verses.filter(
+        (v) => v.verse >= activeVerseRange.start && v.verse <= activeVerseRange.end,
+      );
+      const finalVerses = rangeVerses.length > 0 ? rangeVerses : scriptureResult.verses;
+      refHeader = `${activeVerseRange.bookChapter}:${activeVerseRange.start}-${activeVerseRange.end} (${effectiveVersion})`;
+      newSlides = formatSlides(
+        {
+          ...scriptureResult,
+          reference: `${activeVerseRange.bookChapter}:${activeVerseRange.start}-${activeVerseRange.end}`,
+          version: effectiveVersion,
+          verses: finalVerses,
+        },
+        _splitMode,
+        _includeReferenceOnSlide,
+        newMode,
+      );
+    } else if (selectedVerseNumber !== null) {
+      const foundV =
+        scriptureResult.verses.find((v) => v.verse === selectedVerseNumber) ||
+        scriptureResult.verses[0];
+      refHeader = `${baseBook}:${foundV.verse} (${effectiveVersion})`;
+      newSlides = splitScriptureVerseToSlides(
+        foundV.text,
+        refHeader,
+        newMode,
+        _includeReferenceOnSlide !== false,
+      );
+    } else {
+      refHeader = `${scriptureResult.reference} (${effectiveVersion})`;
+      newSlides = formatSlides(
+        scriptureResult,
+        _splitMode,
+        _includeReferenceOnSlide,
+        newMode,
+      );
+    }
+
+    if (newSlides.length === 0) return;
+
+    setPreviewItem({
+      id:
+        previewItem.category === "scripture" && previewItem.id
+          ? previewItem.id
+          : `scripture-split-${Date.now()}`,
+      title: refHeader,
+      category: "scripture",
+      lines: newSlides,
+      cur: 0,
+    });
+
+    // Apply immediately to Live if this scripture is currently Live
+    const isThisScriptureLive =
+      state.category === "scripture" &&
+      state.title?.toLowerCase().trim() === refHeader.toLowerCase().trim();
+    if (isThisScriptureLive) {
+      onSetLines(refHeader, effectiveVersion, newSlides, "scripture");
+      onJumpTo(0);
+      if (state.liveState.isClearText) {
+        onUpdateLiveState({ isClearText: false });
+      }
+    }
   };
 
   // Helper to extract citation reference and clean text from any slide
@@ -1010,7 +1143,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             ) || data.verses[0];
             const cleanVerse = foundV.text.replace(/^\d+[\s:.]\s*/, "").trim();
             const refHeader = `${baseBook}:${foundV.verse} (${data.version || effectiveVersion})`;
-            const slides = [`${refHeader}\n\n${cleanVerse}`];
+            const slides = splitScriptureVerseToSlides(
+              cleanVerse,
+              refHeader,
+              scriptureSplitMode,
+              _includeReferenceOnSlide !== false,
+            );
 
             if (shouldUpdatePreview) {
               setPreviewItem({
@@ -1517,11 +1655,30 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
     if (selectedSong && selectedSong.plainLyrics) {
       const newSlides = parseLyricsToSlides(selectedSong.plainLyrics, newMode);
       setSelectedLyricSlideIndex(0);
-      setPreviewItem((prev) => ({
-        ...prev,
+      setPreviewItem({
+        id: selectedSong.id,
+        title: selectedSong.trackName,
+        category: "song",
         lines: newSlides,
         cur: 0,
-      }));
+      });
+
+      const isSongLive =
+        (state.category === "song" || state.category === "hymn") &&
+        state.title?.toLowerCase().trim() ===
+          selectedSong.trackName.toLowerCase().trim();
+      if (isSongLive) {
+        onSetLines(
+          selectedSong.trackName,
+          selectedSong.artistName || "Worship",
+          newSlides,
+          "song",
+        );
+        onJumpTo(0);
+        if (state.liveState.isClearText) {
+          onUpdateLiveState({ isClearText: false });
+        }
+      }
     }
   };
 
@@ -1533,10 +1690,21 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
       cur: idx,
     }));
     const isSongLive =
-      state.category === "song" &&
+      (state.category === "song" || state.category === "hymn") &&
       state.title?.toLowerCase().trim() ===
         selectedSong?.trackName.toLowerCase().trim();
-    if (isSongLive) {
+    if (isSongLive && selectedSong) {
+      const liveLinesOutOfSync =
+        (state.lines?.length || 0) !== currentSongSlides.length ||
+        currentSongSlides.some((line, i) => state.lines?.[i] !== line);
+      if (liveLinesOutOfSync && currentSongSlides.length > 0) {
+        onSetLines(
+          selectedSong.trackName,
+          selectedSong.artistName || "Worship",
+          currentSongSlides,
+          "song",
+        );
+      }
       onJumpTo(idx);
       if (state.liveState.isClearText) {
         onUpdateLiveState({ isClearText: false });
@@ -1739,6 +1907,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   const [wordSplitMode, setWordSplitMode] = useState<
     "standard" | "compact" | "headings" | "paragraphs"
   >("standard");
+  const [presentationSplitMode, setPresentationSplitMode] =
+    useState<PresentationSplitMode>("normal");
   const presUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const allPresentationItems: LibraryItem[] = useMemo(() => {
@@ -1782,29 +1952,40 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   const getWordItemSlides = (
     item: LibraryItem,
     mode: "standard" | "compact" | "headings" | "paragraphs",
+    presMode: PresentationSplitMode = presentationSplitMode,
   ): string[] => {
+    let baseSlides: string[];
     if (item.docType !== "docx" || mode === "standard") {
-      return item.lines || [];
+      baseSlides = item.lines || [];
+    } else {
+      const rawParas = (item.content || "")
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (rawParas.length === 0) {
+        baseSlides = item.lines || [];
+      } else {
+        const firstSlide = parseSlidePayload(item.lines?.[0] || "");
+        const payloads = repaginateWordSlides(
+          rawParas,
+          item.title,
+          mode,
+          firstSlide?.imageUrl,
+        );
+        baseSlides = payloads.map(encodeSlidePayload);
+      }
     }
-    const rawParas = (item.content || "")
-      .split(/\n+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (rawParas.length === 0) return item.lines || [];
-    const firstSlide = parseSlidePayload(item.lines?.[0] || "");
-    const payloads = repaginateWordSlides(
-      rawParas,
-      item.title,
-      mode,
-      firstSlide?.imageUrl,
-    );
-    return payloads.map(encodeSlidePayload);
+    return splitPresentationSlides(baseSlides, presMode);
   };
 
   const currentPresentationSlides: string[] = useMemo(() => {
     if (!selectedPresentation) return [];
-    return getWordItemSlides(selectedPresentation, wordSplitMode);
-  }, [selectedPresentation, wordSplitMode]);
+    return getWordItemSlides(
+      selectedPresentation,
+      wordSplitMode,
+      presentationSplitMode,
+    );
+  }, [selectedPresentation, wordSplitMode, presentationSplitMode]);
 
   const handleSelectPresentation = (
     item: LibraryItem,
@@ -1882,6 +2063,23 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
       setLiveFeedback(true);
       setTimeout(() => setLiveFeedback(false), 2000);
     } else if (isPresAlreadyLive) {
+      const liveLinesOutOfSync =
+        (state.lines?.length || 0) !== currentPresentationSlides.length ||
+        currentPresentationSlides.some((line, i) => state.lines?.[i] !== line);
+      if (liveLinesOutOfSync && currentPresentationSlides.length > 0) {
+        const subtitle =
+          selectedPresentation.docType === "pptx"
+            ? "PowerPoint Presentation"
+            : selectedPresentation.docType === "docx"
+            ? "Word Document"
+            : "PDF Document";
+        onSetLines(
+          selectedPresentation.title,
+          subtitle,
+          currentPresentationSlides,
+          "presentation",
+        );
+      }
       onJumpTo(clamped);
       if (state.liveState.isClearText) {
         onUpdateLiveState({ isClearText: false });
@@ -1894,7 +2092,11 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   ) => {
     setWordSplitMode(mode);
     if (selectedPresentation && selectedPresentation.docType === "docx") {
-      const nextSlides = getWordItemSlides(selectedPresentation, mode);
+      const nextSlides = getWordItemSlides(
+        selectedPresentation,
+        mode,
+        presentationSplitMode,
+      );
       setSelectedPresSlideIndex(0);
       setPreviewItem({
         id: selectedPresentation.id,
@@ -1905,7 +2107,8 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
       });
       if (
         state.category === "presentation" &&
-        state.title === selectedPresentation.title
+        state.title?.toLowerCase().trim() ===
+          selectedPresentation.title.toLowerCase().trim()
       ) {
         onSetLines(
           selectedPresentation.title,
@@ -1914,6 +2117,49 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
           "presentation",
         );
         onJumpTo(0);
+        if (state.liveState.isClearText) {
+          onUpdateLiveState({ isClearText: false });
+        }
+      }
+    }
+  };
+
+  const handlePresentationSplitModeChange = (mode: PresentationSplitMode) => {
+    setPresentationSplitMode(mode);
+    if (!selectedPresentation) return;
+    const nextSlides = getWordItemSlides(
+      selectedPresentation,
+      wordSplitMode,
+      mode,
+    );
+    setSelectedPresSlideIndex(0);
+    setPreviewItem({
+      id: selectedPresentation.id,
+      title: selectedPresentation.title,
+      category: "presentation",
+      lines: nextSlides,
+      cur: 0,
+    });
+    if (
+      state.category === "presentation" &&
+      state.title?.toLowerCase().trim() ===
+        selectedPresentation.title.toLowerCase().trim()
+    ) {
+      const subtitle =
+        selectedPresentation.docType === "pptx"
+          ? "PowerPoint Presentation"
+          : selectedPresentation.docType === "docx"
+          ? "Word Document"
+          : "PDF Document";
+      onSetLines(
+        selectedPresentation.title,
+        subtitle,
+        nextSlides,
+        "presentation",
+      );
+      onJumpTo(0);
+      if (state.liveState.isClearText) {
+        onUpdateLiveState({ isClearText: false });
       }
     }
   };
@@ -2317,7 +2563,25 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
         (i) => i.id === previewItem.id,
       );
       if (matchedScheduleIdx >= 0) {
+        const matchedItem = currentScheduleItems[matchedScheduleIdx];
+        const previewLinesChanged =
+          (previewItem.lines?.length || 0) !== (matchedItem.lines?.length || 0) ||
+          (previewItem.lines || []).some((l, idx) => l !== matchedItem.lines?.[idx]);
         onLoadScheduleItem(matchedScheduleIdx);
+        if (previewLinesChanged && previewItem.lines && previewItem.lines.length > 0) {
+          const fallbackSubtitle =
+            previewItem.category === "scripture"
+              ? selectedVersion
+              : previewItem.category === "song" || previewItem.category === "hymn"
+              ? "Worship"
+              : "";
+          onSetLines(
+            previewItem.title,
+            fallbackSubtitle,
+            previewItem.lines,
+            (previewItem.category as any) || matchedItem.category || "custom",
+          );
+        }
         if (targetCurIdx > 0) {
           onJumpTo(targetCurIdx);
         }
@@ -5601,14 +5865,86 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: "8px",
+                    flexWrap: "wrap",
                   }}
                 >
                   <span>Scripture</span>
-                  {renderInlineFontSizeControl(
-                    "Bible verse list",
-                    bibleListFontSize,
-                    "bibleListFontSize",
-                  )}
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    {/* Scripture Split Toolbar (Defaults to Normal) */}
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "2px",
+                        background: "rgba(0, 0, 0, 0.45)",
+                        padding: "2px 5px",
+                        borderRadius: "7px",
+                        border: "1px solid rgba(255, 255, 255, 0.1)",
+                        textTransform: "none",
+                        letterSpacing: "normal",
+                      }}
+                      title="How scripture verses are split into presentation slides"
+                    >
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: 800,
+                          color: "#94a3b8",
+                          padding: "0 4px",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                        }}
+                      >
+                        Split:
+                      </span>
+                      {(
+                        [
+                          { id: "normal", label: "Normal" },
+                          { id: "lines", label: "1 Line" },
+                          { id: "smart", label: "Smart 2" },
+                          { id: "smart3", label: "Smart 3" },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleScriptureSplitModeChange(m.id)}
+                          style={{
+                            padding: "3px 7px",
+                            borderRadius: "5px",
+                            fontSize: "10.5px",
+                            fontWeight: 700,
+                            border: "none",
+                            cursor: "pointer",
+                            background:
+                              scriptureSplitMode === m.id
+                                ? "#0284c7"
+                                : "transparent",
+                            color:
+                              scriptureSplitMode === m.id
+                                ? "#ffffff"
+                                : "#94a3b8",
+                            transition: "all 0.12s",
+                          }}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {renderInlineFontSizeControl(
+                      "Bible verse list",
+                      bibleListFontSize,
+                      "bibleListFontSize",
+                    )}
+                  </div>
                 </div>
                 <div
                   style={{
@@ -5638,7 +5974,22 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 onPreviewVerse={(v, verseRef, cleanVerse, isInRange) => {
                   setSelectedVerseNumber(v.verse);
                   if (isInRange && activeVerseRange) {
-                    const targetIdx = v.verse - activeVerseRange.start;
+                    const rangeVerses = (scriptureResult?.verses || []).filter(
+                      (rv) =>
+                        rv.verse >= activeVerseRange.start &&
+                        rv.verse <= activeVerseRange.end,
+                    );
+                    const finalVerses =
+                      rangeVerses.length > 0
+                        ? rangeVerses
+                        : scriptureResult?.verses || [];
+                    const targetIdx = getRangeSlideIndexForVerse(
+                      finalVerses,
+                      v.verse,
+                      activeVerseRange.bookChapter,
+                      selectedVersion,
+                      scriptureSplitMode,
+                    );
                     if (
                       previewItem.category === "scripture" &&
                       previewItem.lines &&
@@ -5650,20 +6001,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                         cur: targetIdx,
                       }));
                     } else {
-                      const rangeVerses = (scriptureResult?.verses || []).filter(
-                        (rv) =>
-                          rv.verse >= activeVerseRange.start &&
-                          rv.verse <= activeVerseRange.end,
-                      );
                       const refHeader = `${activeVerseRange.bookChapter}:${activeVerseRange.start}-${activeVerseRange.end} (${selectedVersion})`;
                       const rangeSlides = formatSlides({
                         ...(scriptureResult || { reference: "", version: selectedVersion, verses: [] }),
                         reference: `${activeVerseRange.bookChapter}:${activeVerseRange.start}-${activeVerseRange.end}`,
                         version: selectedVersion,
-                        verses:
-                          rangeVerses.length > 0
-                            ? rangeVerses
-                            : (scriptureResult?.verses || []),
+                        verses: finalVerses,
                         versionName: "",
                         plainContent: "",
                         totalVerses: 0,
@@ -5679,7 +6022,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   } else {
                     setActiveVerseRange(null);
                     const refStr = `${verseRef} (${selectedVersion})`;
-                    const slides = [`${refStr}\n\n${cleanVerse}`];
+                    const slides = splitScriptureVerseToSlides(
+                      cleanVerse,
+                      refStr,
+                      scriptureSplitMode,
+                      _includeReferenceOnSlide !== false,
+                    );
                     setPreviewItem({
                       id: `verse-${v.verse}-${Date.now()}`,
                       title: refStr,
@@ -5693,21 +6041,28 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                 onGoLiveVerse={(v, verseRef, cleanVerse, isInRange) => {
                   setSelectedVerseNumber(v.verse);
                   if (isInRange && activeVerseRange) {
-                    const targetIdx = v.verse - activeVerseRange.start;
                     const rangeVerses = (scriptureResult?.verses || []).filter(
                       (rv) =>
                         rv.verse >= activeVerseRange.start &&
                         rv.verse <= activeVerseRange.end,
+                    );
+                    const finalVerses =
+                      rangeVerses.length > 0
+                        ? rangeVerses
+                        : scriptureResult?.verses || [];
+                    const targetIdx = getRangeSlideIndexForVerse(
+                      finalVerses,
+                      v.verse,
+                      activeVerseRange.bookChapter,
+                      selectedVersion,
+                      scriptureSplitMode,
                     );
                     const refHeader = `${activeVerseRange.bookChapter}:${activeVerseRange.start}-${activeVerseRange.end} (${selectedVersion})`;
                     const rangeSlides = formatSlides({
                       ...(scriptureResult || { reference: "", version: selectedVersion, verses: [] }),
                       reference: `${activeVerseRange.bookChapter}:${activeVerseRange.start}-${activeVerseRange.end}`,
                       version: selectedVersion,
-                      verses:
-                        rangeVerses.length > 0
-                          ? rangeVerses
-                          : (scriptureResult?.verses || []),
+                      verses: finalVerses,
                       versionName: "",
                       plainContent: "",
                       totalVerses: 0,
@@ -5738,7 +6093,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   } else {
                     setActiveVerseRange(null);
                     const refStr = `${verseRef} (${selectedVersion})`;
-                    const slides = [`${refStr}\n\n${cleanVerse}`];
+                    const slides = splitScriptureVerseToSlides(
+                      cleanVerse,
+                      refStr,
+                      scriptureSplitMode,
+                      _includeReferenceOnSlide !== false,
+                    );
 
                     // Set in preview
                     setPreviewItem({
@@ -8521,14 +8881,81 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                           </button>
                         </div>
 
-                        {/* Right: Word Page Density + Add to Schedule + Project Active Slide/Page */}
+                        {/* Right: Presentation Split Toolbar + Word Page Density + Add to Schedule + Project Active Slide/Page */}
                         <div
                           style={{
                             display: "flex",
                             alignItems: "center",
                             gap: "8px",
+                            flexWrap: "wrap",
                           }}
                         >
+                          {/* Presentation Slide Split Toolbar (Defaults to Normal) */}
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "2px",
+                              background: "rgba(0, 0, 0, 0.45)",
+                              padding: "2px 5px",
+                              borderRadius: "7px",
+                              border: "1px solid rgba(255, 255, 255, 0.1)",
+                            }}
+                            title="How presentation slide points are split across slides"
+                          >
+                            <span
+                              style={{
+                                fontSize: "10px",
+                                fontWeight: 800,
+                                color: "#94a3b8",
+                                padding: "0 4px",
+                                textTransform: "uppercase",
+                                letterSpacing: "0.05em",
+                              }}
+                            >
+                              Split:
+                            </span>
+                            {(
+                              [
+                                { id: "normal", label: "Normal" },
+                                { id: "lines", label: "1 Line" },
+                                { id: "smart", label: "Smart 2" },
+                                { id: "smart3", label: "Smart 3" },
+                              ] as const
+                            ).map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() =>
+                                  handlePresentationSplitModeChange(m.id)
+                                }
+                                style={{
+                                  padding: "3px 7px",
+                                  borderRadius: "5px",
+                                  border: "none",
+                                  background:
+                                    presentationSplitMode === m.id
+                                      ? docType === "pptx"
+                                        ? "#ea580c"
+                                        : docType === "pdf"
+                                        ? "#dc2626"
+                                        : "#2563eb"
+                                      : "transparent",
+                                  color:
+                                    presentationSplitMode === m.id
+                                      ? "#ffffff"
+                                      : "#94a3b8",
+                                  fontSize: "10.5px",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  transition: "all 0.12s",
+                                }}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+
                           {docType === "docx" && (
                             <div
                               style={{
