@@ -18,6 +18,14 @@ import {
 } from "../data/bibleBooks";
 import { parseLyricsToSlides } from "../utils/lyricParser";
 import {
+  MonitorStatus,
+  ensureStudioOnPrimaryMonitor,
+  getMonitorStatus,
+  openDisplayOnSecondaryMonitor,
+  setPreferredSecondaryScreenLabel,
+  subscribeToMonitorChanges,
+} from "../utils/screenManager";
+import {
   getLyricSuggestions,
   LyricSuggestion,
 } from "../data/popularWorshipSongs";
@@ -1156,16 +1164,59 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
     activeLayout,
   ]);
 
+  const [monitorStatus, setMonitorStatus] = useState<MonitorStatus | null>(
+    null,
+  );
+
+  // Detect connected monitors silently (when permission is already granted)
+  // and keep Main Studio on the Primary monitor when allowed by the browser.
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+
+    const refreshMonitors = async () => {
+      const status = await getMonitorStatus(false);
+      if (!active) return;
+      setMonitorStatus(status);
+      if (!status.isStudioOnPrimary) {
+        await ensureStudioOnPrimaryMonitor(false);
+      }
+    };
+
+    void refreshMonitors().then(() => {
+      if (!active) return;
+      unsubscribe = subscribeToMonitorChanges(() => {
+        void refreshMonitors();
+      });
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   const openBorderlessWindow = (url: string, name: string) => {
-    const w = 1280;
-    const h = 720;
-    const left = (window.screen.width - w) / 2;
-    const top = (window.screen.height - h) / 2;
-    window.open(
-      url,
-      name,
-      `width=${w},height=${h},top=${top},left=${left},toolbar=no,menubar=no,scrollbars=no`,
-    );
+    openDisplayOnSecondaryMonitor(url, name);
+    // Refresh monitor status shortly after (captures newly granted permission)
+    setTimeout(() => {
+      void getMonitorStatus(false).then((status) => {
+        setMonitorStatus(status);
+      });
+    }, 350);
+  };
+
+  const handleSelectSecondaryMonitor = (label: string) => {
+    setPreferredSecondaryScreenLabel(label);
+    void getMonitorStatus(false).then((status) => {
+      setMonitorStatus(status);
+    });
+  };
+
+  const handleMoveStudioToPrimary = async () => {
+    await ensureStudioOnPrimaryMonitor(true);
+    const status = await getMonitorStatus(false);
+    setMonitorStatus(status);
   };
 
   const handleStartOrPauseTimer = () => {
@@ -1250,6 +1301,9 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
         onOpenDisplay={() =>
           openBorderlessWindow("/display", "easypresenter_display")
         }
+        monitorStatus={monitorStatus}
+        onSelectSecondaryMonitor={handleSelectSecondaryMonitor}
+        onMoveStudioToPrimary={handleMoveStudioToPrimary}
         onOpenSettings={() => {
           setFormatModalTab(activeTab === "lyrics" ? "lyrics" : "scripture");
           setShowTypographyModal(true);

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { LiveState, TimerState } from '../types';
 import { ResetConfirmModal } from './ResetConfirmModal';
+import { openDisplayOnSecondaryMonitor } from '../utils/screenManager';
 
 interface HeaderProps {
   isConnected: boolean;
@@ -153,16 +154,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (e.metaKey || e.ctrlKey || e.button === 1) return;
     e.preventDefault();
 
-    const screenWidth = window.screen.availWidth || 1920;
-    const screenHeight = window.screen.availHeight || 1080;
-    const features = `width=${screenWidth},height=${screenHeight},left=0,top=0,popup=yes,menubar=no,toolbar=no,location=no,status=no,directories=no,resizable=yes,scrollbars=no`;
-    
-    const popupWin = window.open(url, windowName, features);
-    if (!popupWin) {
-      window.open(url, '_blank');
-    } else {
-      popupWin.focus();
-    }
+    openDisplayOnSecondaryMonitor(url, windowName);
   };
 
   return (

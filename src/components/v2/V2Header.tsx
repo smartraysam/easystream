@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Music,
   BookOpen,
@@ -6,8 +6,12 @@ import {
   Tv,
   ExternalLink,
   Settings,
+  Monitor,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import { AppState, LiveState } from "../../types";
+import { MonitorStatus } from "../../utils/screenManager";
 
 interface V2HeaderProps {
   activeTab: "scripture" | "lyrics";
@@ -20,6 +24,9 @@ interface V2HeaderProps {
   onUpdateLiveState: (update: Partial<LiveState>) => void;
   onOpenDisplay: () => void;
   onOpenSettings: () => void;
+  monitorStatus?: MonitorStatus | null;
+  onSelectSecondaryMonitor?: (label: string) => void;
+  onMoveStudioToPrimary?: () => void;
 }
 
 export const V2Header: React.FC<V2HeaderProps> = ({
@@ -33,7 +40,22 @@ export const V2Header: React.FC<V2HeaderProps> = ({
   onUpdateLiveState,
   onOpenDisplay,
   onOpenSettings,
+  monitorStatus,
+  onSelectSecondaryMonitor,
+  onMoveStudioToPrimary,
 }) => {
+  const [dismissedPrimaryNotice, setDismissedPrimaryNotice] = useState(false);
+
+  const hasSecondary = Boolean(
+    monitorStatus?.activeSecondaryScreen || monitorStatus?.isExtended,
+  );
+  const secondaryScreens = monitorStatus?.secondaryScreens || [];
+  const activeSecondaryLabel =
+    monitorStatus?.activeSecondaryScreen?.label ||
+    (hasSecondary ? "Secondary Monitor" : null);
+  const showStudioNotOnPrimary =
+    Boolean(monitorStatus && !monitorStatus.isStudioOnPrimary) &&
+    !dismissedPrimaryNotice;
   return (
     <header
       style={{
@@ -207,6 +229,104 @@ export const V2Header: React.FC<V2HeaderProps> = ({
           </button>
         </div>
 
+        {/* Notice if Main Studio is currently on a Secondary Monitor */}
+        {showStudioNotOnPrimary && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "4px 9px",
+              borderRadius: "7px",
+              background: "rgba(245, 158, 11, 0.14)",
+              border: "1px solid rgba(245, 158, 11, 0.45)",
+              color: "#fbbf24",
+              fontSize: "11px",
+              fontWeight: 700,
+            }}
+            title="Main Studio should stay on your Primary Monitor so Display uses the Secondary Monitor"
+          >
+            <AlertTriangle size={13} />
+            <span>Studio on Secondary Screen</span>
+            {onMoveStudioToPrimary && (
+              <button
+                type="button"
+                onClick={onMoveStudioToPrimary}
+                style={{
+                  padding: "2px 6px",
+                  borderRadius: "4px",
+                  background: "rgba(245, 158, 11, 0.25)",
+                  border: "1px solid rgba(245, 158, 11, 0.5)",
+                  color: "#fef3c7",
+                  fontSize: "10px",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                Move to Primary
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDismissedPrimaryNotice(true)}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "#fbbf24",
+                cursor: "pointer",
+                padding: 0,
+                display: "flex",
+                alignItems: "center",
+              }}
+              title="Dismiss notice"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
+        {/* Secondary Monitor Picker (only shown when 2+ secondary monitors / 3+ total displays are detected) */}
+        {secondaryScreens.length > 1 && onSelectSecondaryMonitor && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "3px 8px",
+              borderRadius: "7px",
+              background: "rgba(255, 255, 255, 0.04)",
+              border: "1px solid rgba(255, 255, 255, 0.12)",
+            }}
+            title="Choose which secondary monitor opens the Live Display"
+          >
+            <Monitor size={12} color="#38bdf8" />
+            <select
+              value={monitorStatus?.activeSecondaryScreen?.label || ""}
+              onChange={(e) => onSelectSecondaryMonitor(e.target.value)}
+              style={{
+                background: "transparent",
+                color: "#e2e8f0",
+                border: "none",
+                fontSize: "11px",
+                fontWeight: 700,
+                outline: "none",
+                cursor: "pointer",
+                maxWidth: "145px",
+              }}
+            >
+              {secondaryScreens.map((scr, idx) => (
+                <option
+                  key={`${scr.label}-${idx}`}
+                  value={scr.label}
+                  style={{ background: "#0f172a", color: "#f8fafc" }}
+                >
+                  {scr.label || `Display ${idx + 2}`} ({scr.width}x{scr.height})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Quick Display Screen Launcher */}
         <button
           onClick={onOpenDisplay}
@@ -224,10 +344,30 @@ export const V2Header: React.FC<V2HeaderProps> = ({
             cursor: "pointer",
             transition: "all 0.2s",
           }}
-          title="Launch Fullscreen Display Window on Projector"
+          title={
+            activeSecondaryLabel
+              ? `Launch Live Display on ${activeSecondaryLabel}`
+              : "Launch Fullscreen Display Window on Secondary Monitor (if available)"
+          }
         >
           <Tv size={14} />
           <span>Display</span>
+          {hasSecondary && (
+            <span
+              style={{
+                fontSize: "9.5px",
+                fontWeight: 800,
+                padding: "1px 5px",
+                borderRadius: "4px",
+                background: "rgba(16, 185, 129, 0.2)",
+                border: "1px solid rgba(16, 185, 129, 0.45)",
+                color: "#34d399",
+                letterSpacing: "0.02em",
+              }}
+            >
+              2nd Screen
+            </span>
+          )}
           <ExternalLink size={12} style={{ opacity: 0.7 }} />
         </button>
 

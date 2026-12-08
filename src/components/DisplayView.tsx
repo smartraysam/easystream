@@ -3,6 +3,7 @@ import { AppState } from '../types';
 import { DEFAULT_SCRIPTURE_FORMATTING, DEFAULT_LYRICS_FORMATTING } from '../data/defaults';
 import { parseSlidePayload, getSlideNextSummary } from '../utils/mediaPresentationParser';
 import { computeTargetFontRange, fitTextToContainer } from '../utils/displayTextFit';
+import { requestFullscreenOnPreferredScreen } from '../utils/screenManager';
 import { Maximize2, Minimize2, Tv, Circle } from 'lucide-react';
 import { ThemeBackgroundLayer } from './ThemeBackgroundLayer';
 
@@ -55,13 +56,11 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  // Toggle Fullscreen Edge-to-Edge
+  // Toggle Fullscreen Edge-to-Edge (targets secondary monitor when available)
   const toggleFullscreen = useCallback(async () => {
     try {
       if (!document.fullscreenElement) {
-        if (document.documentElement.requestFullscreen) {
-          await document.documentElement.requestFullscreen();
-        }
+        await requestFullscreenOnPreferredScreen(document.documentElement);
       } else {
         if (document.exitFullscreen) {
           await document.exitFullscreen();
@@ -72,12 +71,12 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     }
   }, []);
 
-  // Auto Fullscreen on mount & on first user gesture
+  // Auto Fullscreen on mount & on first user gesture (targets secondary monitor)
   useEffect(() => {
     const tryImmediate = async () => {
       try {
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          await document.documentElement.requestFullscreen();
+        if (!document.fullscreenElement) {
+          await requestFullscreenOnPreferredScreen(document.documentElement);
         }
       } catch {}
     };
@@ -86,9 +85,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
     const handleFirstGesture = async () => {
       if (!document.fullscreenElement) {
         try {
-          if (document.documentElement.requestFullscreen) {
-            await document.documentElement.requestFullscreen();
-          }
+          await requestFullscreenOnPreferredScreen(document.documentElement);
         } catch {}
       }
     };
