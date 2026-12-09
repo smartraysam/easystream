@@ -73,7 +73,7 @@ export const TimerDisplayView: React.FC<TimerDisplayViewProps> = ({
     }
   }, [timerState.slots, timerState.activeSlotIndex, timerState.status, timerState.targetEndTime, onJumpToTimerSlot]);
 
-  const currentScale = timerState.fontSizeScale || 100;
+  const currentScale = timerState.fontSizeScale ?? 120;
 
   const handleAdjustFontSize = useCallback((delta: number) => {
     const next = Math.max(60, Math.min(350, currentScale + delta));
@@ -599,7 +599,7 @@ export const TimerDisplayView: React.FC<TimerDisplayViewProps> = ({
             color: '#ffffff',
             padding: '10px 32px',
             borderRadius: '999px',
-            fontSize: `clamp(18px, ${2.5 * Math.min(1.4, (timerState.fontSizeScale || 100) / 100)}vw, 32px)`,
+            fontSize: `clamp(18px, ${2.5 * Math.min(1.4, (timerState.fontSizeScale ?? 120) / 100)}vw, 32px)`,
             fontWeight: 900,
             letterSpacing: '0.12em',
             textTransform: 'uppercase',
@@ -617,7 +617,7 @@ export const TimerDisplayView: React.FC<TimerDisplayViewProps> = ({
 
         {/* GIANT COUNTDOWN DIGITS */}
         {(() => {
-          const fontScale = (timerState.fontSizeScale || 100) / 100;
+          const fontScale = (timerState.fontSizeScale ?? 120) / 100;
           return (
             <div style={{
               fontSize: `clamp(${Math.round(80 * fontScale)}px, ${20 * fontScale}vw, ${Math.round(280 * fontScale)}px)`,
@@ -667,7 +667,7 @@ export const TimerDisplayView: React.FC<TimerDisplayViewProps> = ({
         {/* Elegant Linear Progress Bar */}
         <div style={{
           width: 'min(920px, 88vw)',
-          height: `${Math.round(10 * Math.min(1.6, Math.max(0.8, (timerState.fontSizeScale || 100) / 100)))}px`,
+          height: `${Math.round(10 * Math.min(1.6, Math.max(0.8, (timerState.fontSizeScale ?? 120) / 100)))}px`,
           background: 'rgba(255, 255, 255, 0.08)',
           borderRadius: '999px',
           marginTop: '2.5rem',

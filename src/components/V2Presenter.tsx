@@ -1167,12 +1167,33 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
   const [monitorStatus, setMonitorStatus] = useState<MonitorStatus | null>(
     null,
   );
+  const [displayPlacementNotice, setDisplayPlacementNotice] = useState<{
+    text: string;
+    tone: "success" | "warn";
+  } | null>(null);
+  const displayNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const monitorUnsubscribeRef = useRef<(() => void) | null>(null);
+
+  const attachMonitorSubscription = () => {
+    if (monitorUnsubscribeRef.current) {
+      monitorUnsubscribeRef.current();
+    }
+    monitorUnsubscribeRef.current = subscribeToMonitorChanges(() => {
+      void getMonitorStatus(false).then((status) => {
+        setMonitorStatus(status);
+        if (!status.isStudioOnPrimary) {
+          void ensureStudioOnPrimaryMonitor(false);
+        }
+      });
+    });
+  };
 
   // Detect connected monitors silently (when permission is already granted)
   // and keep Main Studio on the Primary monitor when allowed by the browser.
   useEffect(() => {
     let active = true;
-    let unsubscribe = () => {};
 
     const refreshMonitors = async () => {
       const status = await getMonitorStatus(false);
@@ -1181,29 +1202,39 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
       if (!status.isStudioOnPrimary) {
         await ensureStudioOnPrimaryMonitor(false);
       }
+      attachMonitorSubscription();
     };
 
-    void refreshMonitors().then(() => {
-      if (!active) return;
-      unsubscribe = subscribeToMonitorChanges(() => {
-        void refreshMonitors();
-      });
-    });
+    void refreshMonitors();
 
     return () => {
       active = false;
-      unsubscribe();
+      if (monitorUnsubscribeRef.current) {
+        monitorUnsubscribeRef.current();
+        monitorUnsubscribeRef.current = null;
+      }
+      if (displayNoticeTimerRef.current) {
+        clearTimeout(displayNoticeTimerRef.current);
+      }
     };
   }, []);
 
-  const openBorderlessWindow = (url: string, name: string) => {
-    openDisplayOnSecondaryMonitor(url, name);
-    // Refresh monitor status shortly after (captures newly granted permission)
-    setTimeout(() => {
-      void getMonitorStatus(false).then((status) => {
-        setMonitorStatus(status);
-      });
-    }, 350);
+  const openBorderlessWindow = async (url: string, name: string) => {
+    const result = await openDisplayOnSecondaryMonitor(url, name);
+    const status = await getMonitorStatus(false);
+    setMonitorStatus(status);
+    attachMonitorSubscription();
+
+    if (displayNoticeTimerRef.current) {
+      clearTimeout(displayNoticeTimerRef.current);
+    }
+    setDisplayPlacementNotice({
+      text: result.message,
+      tone: result.placedOnSecondary ? "success" : "warn",
+    });
+    displayNoticeTimerRef.current = setTimeout(() => {
+      setDisplayPlacementNotice(null);
+    }, result.placedOnSecondary ? 3500 : 7000);
   };
 
   const handleSelectSecondaryMonitor = (label: string) => {
@@ -1256,7 +1287,11 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
   };
 
   const toggleShowOnDisplay = () => {
-    setTimerConfig({ showOnDisplay: !state.timerState.showOnDisplay });
+    const nextShow = !state.timerState.showOnDisplay;
+    setTimerConfig({
+      showOnDisplay: nextShow,
+      showClockOnDisplay: nextShow,
+    });
   };
 
   const handleSendPromptMessage = () => {
@@ -1302,6 +1337,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
           openBorderlessWindow("/display", "easypresenter_display")
         }
         monitorStatus={monitorStatus}
+        displayPlacementNotice={displayPlacementNotice}
         onSelectSecondaryMonitor={handleSelectSecondaryMonitor}
         onMoveStudioToPrimary={handleMoveStudioToPrimary}
         onOpenSettings={() => {

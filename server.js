@@ -272,7 +272,8 @@ const DEFAULT_TIMER_STATE = {
   activeSlotIndex: 0,
   autoAdvance: false,
   showNextProgramAlert: true,
-  fontSizeScale: 100,
+  fontSizeScale: 120,
+  clearTextFontSizeScale: 180,
 };
 
 function loadSavedStore() {
@@ -470,6 +471,19 @@ function setLines(sessionId, title, subtitle, lines, category = "custom") {
   state.title = cleanTitle;
   state.subtitle = subtitle || "";
   state.category = category;
+  // Clear activeScheduleIndex if the newly broadcast item is not the active schedule item
+  const currentActiveScheduleItem =
+    state.activeScheduleIndex >= 0 &&
+    state.activeScheduleIndex < (state.schedule?.length || 0)
+      ? state.schedule[state.activeScheduleIndex]
+      : null;
+  if (
+    !currentActiveScheduleItem ||
+    (currentActiveScheduleItem.title || "").trim().toLowerCase() !==
+      cleanTitle.toLowerCase()
+  ) {
+    state.activeScheduleIndex = -1;
+  }
   if (isBlankScreen) {
     state.lines = [""];
     if (state.liveState) {

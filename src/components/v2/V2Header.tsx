@@ -25,6 +25,7 @@ interface V2HeaderProps {
   onOpenDisplay: () => void;
   onOpenSettings: () => void;
   monitorStatus?: MonitorStatus | null;
+  displayPlacementNotice?: { text: string; tone: "success" | "warn" } | null;
   onSelectSecondaryMonitor?: (label: string) => void;
   onMoveStudioToPrimary?: () => void;
 }
@@ -41,6 +42,7 @@ export const V2Header: React.FC<V2HeaderProps> = ({
   onOpenDisplay,
   onOpenSettings,
   monitorStatus,
+  displayPlacementNotice,
   onSelectSecondaryMonitor,
   onMoveStudioToPrimary,
 }) => {
@@ -182,6 +184,31 @@ export const V2Header: React.FC<V2HeaderProps> = ({
             }}
           >
             <CheckCheck size={16} /> {lyricSaveFeedback}
+          </span>
+        )}
+        {displayPlacementNotice && (
+          <span
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              padding: "4px 9px",
+              borderRadius: "6px",
+              background:
+                displayPlacementNotice.tone === "success"
+                  ? "rgba(16, 185, 129, 0.16)"
+                  : "rgba(245, 158, 11, 0.16)",
+              border:
+                displayPlacementNotice.tone === "success"
+                  ? "1px solid rgba(16, 185, 129, 0.45)"
+                  : "1px solid rgba(245, 158, 11, 0.45)",
+              color:
+                displayPlacementNotice.tone === "success"
+                  ? "#34d399"
+                  : "#fbbf24",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {displayPlacementNotice.text}
           </span>
         )}
 
@@ -352,7 +379,7 @@ export const V2Header: React.FC<V2HeaderProps> = ({
         >
           <Tv size={14} />
           <span>Display</span>
-          {hasSecondary && (
+          {/* {hasSecondary && (
             <span
               style={{
                 fontSize: "9.5px",
@@ -367,7 +394,7 @@ export const V2Header: React.FC<V2HeaderProps> = ({
             >
               2nd Screen
             </span>
-          )}
+          )} */}
           <ExternalLink size={12} style={{ opacity: 0.7 }} />
         </button>
 

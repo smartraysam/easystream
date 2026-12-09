@@ -55,6 +55,16 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
   onSendPromptMessage,
   onClearPromptMessage,
 }) => {
+  const hasLiveText = Boolean(
+    state.lines &&
+      state.lines.length > 0 &&
+      (state.lines[state.cur] || "").trim().length > 0,
+  );
+  const isTextCleared = state.liveState.isClearText || !hasLiveText;
+  const activeTimerFontSizeScale = isTextCleared
+    ? (state.timerState.clearTextFontSizeScale ?? 180)
+    : (state.timerState.fontSizeScale ?? 120);
+
   return (
     <section
       style={{
@@ -401,9 +411,12 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
           </span>
           <button
             onClick={() => {
-              const cur = state.timerState.fontSizeScale || 100;
-              const next = Math.max(50, cur - 10);
-              setTimerConfig({ fontSizeScale: next });
+              const next = Math.max(50, activeTimerFontSizeScale - 10);
+              setTimerConfig(
+                isTextCleared
+                  ? { clearTextFontSizeScale: next }
+                  : { fontSizeScale: next },
+              );
             }}
             style={{
               width: "18px",
@@ -431,13 +444,16 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            {state.timerState.fontSizeScale || 100}%
+            {activeTimerFontSizeScale}%
           </span>
           <button
             onClick={() => {
-              const cur = state.timerState.fontSizeScale || 100;
-              const next = Math.min(250, cur + 10);
-              setTimerConfig({ fontSizeScale: next });
+              const next = Math.min(250, activeTimerFontSizeScale + 10);
+              setTimerConfig(
+                isTextCleared
+                  ? { clearTextFontSizeScale: next }
+                  : { fontSizeScale: next },
+              );
             }}
             style={{
               width: "18px",
@@ -467,7 +483,7 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             fontWeight: 700,
             color: state.timerState.showOnDisplay ? "#38bdf8" : "#94a3b8",
           }}
-          title="When active, the countdown timer appears on the top of DisplayView screen"
+          title="When active, the countdown timer and clock appear on the top of DisplayView screen"
         >
           <input
             type="checkbox"

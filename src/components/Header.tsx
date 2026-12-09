@@ -154,7 +154,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (e.metaKey || e.ctrlKey || e.button === 1) return;
     e.preventDefault();
 
-    openDisplayOnSecondaryMonitor(url, windowName);
+    void openDisplayOnSecondaryMonitor(url, windowName);
   };
 
   return (

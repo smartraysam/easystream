@@ -178,7 +178,7 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
         liveSectionFontSize: 12,
       });
     } else if (activeTab === 'general') {
-      onSetTimerConfig?.({ fontSizeScale: 100 });
+      onSetTimerConfig?.({ fontSizeScale: 120, clearTextFontSizeScale: 180 });
       onUpdateTheme({
         fontSize: 44,
         fontFamily: 'Montserrat, sans-serif',
@@ -2869,17 +2869,17 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                     <label style={{ fontSize: '12px', fontWeight: 800, color: '#e2e8f0', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Countdown Timer Font Scale
+                      Countdown Timer Font Scale (With Text)
                     </label>
                     <span style={{ fontSize: '13px', fontWeight: 800, color: '#38bdf8', padding: '2px 8px', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
-                      {timerState.fontSizeScale || 100}%
+                      {timerState.fontSizeScale ?? 120}%
                     </span>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
                     <button
                       onClick={() => {
-                        const cur = timerState.fontSizeScale || 100;
+                        const cur = timerState.fontSizeScale ?? 120;
                         onSetTimerConfig?.({ fontSizeScale: Math.max(50, cur - 10) });
                       }}
                       style={{
@@ -2903,14 +2903,14 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                       min="50"
                       max="250"
                       step="5"
-                      value={timerState.fontSizeScale || 100}
+                      value={timerState.fontSizeScale ?? 120}
                       onChange={(e) => onSetTimerConfig?.({ fontSizeScale: Number(e.target.value) })}
                       style={{ flex: 1, accentColor: '#38bdf8', cursor: 'pointer' }}
                     />
 
                     <button
                       onClick={() => {
-                        const cur = timerState.fontSizeScale || 100;
+                        const cur = timerState.fontSizeScale ?? 120;
                         onSetTimerConfig?.({ fontSizeScale: Math.min(250, cur + 10) });
                       }}
                       style={{
@@ -2933,12 +2933,12 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                     {[
                       { label: '75% (Subtle)', scale: 75 },
-                      { label: '100% (Standard)', scale: 100 },
-                      { label: '125% (Prominent)', scale: 125 },
+                      { label: '100% (Compact)', scale: 100 },
+                      { label: '120% (Default)', scale: 120 },
                       { label: '150% (Hero)', scale: 150 },
                       { label: '200% (Maximum)', scale: 200 },
                     ].map((preset) => {
-                      const isSelected = (timerState.fontSizeScale || 100) === preset.scale;
+                      const isSelected = (timerState.fontSizeScale ?? 120) === preset.scale;
                       return (
                         <button
                           key={preset.scale}
@@ -2958,6 +2958,102 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
                         </button>
                       );
                     })}
+                  </div>
+
+                  {/* Clear Text Hero Timer Font Scale */}
+                  <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <label style={{ fontSize: '12px', fontWeight: 800, color: '#e2e8f0', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Countdown Timer Font Scale (Clear Text)
+                      </label>
+                      <span style={{ fontSize: '13px', fontWeight: 800, color: '#38bdf8', padding: '2px 8px', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                        {timerState.clearTextFontSizeScale ?? 180}%
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                      <button
+                        onClick={() => {
+                          const cur = timerState.clearTextFontSizeScale ?? 180;
+                          onSetTimerConfig?.({ clearTextFontSizeScale: Math.max(50, cur - 10) });
+                        }}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '6px',
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Minus size={13} />
+                      </button>
+
+                      <input
+                        type="range"
+                        min="50"
+                        max="250"
+                        step="5"
+                        value={timerState.clearTextFontSizeScale ?? 180}
+                        onChange={(e) => onSetTimerConfig?.({ clearTextFontSizeScale: Number(e.target.value) })}
+                        style={{ flex: 1, accentColor: '#38bdf8', cursor: 'pointer' }}
+                      />
+
+                      <button
+                        onClick={() => {
+                          const cur = timerState.clearTextFontSizeScale ?? 180;
+                          onSetTimerConfig?.({ clearTextFontSizeScale: Math.min(250, cur + 10) });
+                        }}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '6px',
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {[
+                        { label: '120%', scale: 120 },
+                        { label: '150%', scale: 150 },
+                        { label: '180% (Default)', scale: 180 },
+                        { label: '200%', scale: 200 },
+                        { label: '250% (Maximum)', scale: 250 },
+                      ].map((preset) => {
+                        const isSelected = (timerState.clearTextFontSizeScale ?? 180) === preset.scale;
+                        return (
+                          <button
+                            key={preset.scale}
+                            onClick={() => onSetTimerConfig?.({ clearTextFontSizeScale: preset.scale })}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '6px',
+                              background: isSelected ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                              border: isSelected ? '1px solid #38bdf8' : '1px solid rgba(255, 255, 255, 0.08)',
+                              color: isSelected ? '#38bdf8' : '#cbd5e1',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}

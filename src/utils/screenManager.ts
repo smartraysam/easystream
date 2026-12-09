@@ -297,62 +297,96 @@ function snapWindowToScreen(
   }
 }
 
+export interface OpenDisplayResult {
+  win: Window | null;
+  placedOnSecondary: boolean;
+  targetLabel: string | null;
+  reason:
+    | "secondary"
+    | "single-monitor"
+    | "insecure-context"
+    | "unsupported-browser"
+    | "permission-denied"
+    | "popup-blocked";
+  message: string;
+}
+
 /**
  * Open (or re-focus & reposition) the Display window on the secondary monitor
  * if one is available; otherwise open cleanly on the current screen.
  *
- * Must be called directly from a user click/gesture handler so window.open()
- * is never blocked by browser popup blockers.
+ * IMPORTANT: When Window Management permission has not been cached yet, we MUST
+ * call getScreenDetails() BEFORE window.open(), because window.open() consumes
+ * transient user activation and shifts focus away from the Studio window, which
+ * causes Chrome to silently reject getScreenDetails() with NotAllowedError.
  */
-export function openDisplayOnSecondaryMonitor(
+export async function openDisplayOnSecondaryMonitor(
   url: string,
   windowName: string = "easypresenter_display",
   options?: { preferredScreenLabel?: string | null },
-): Window | null {
-  // 1. Check if we already have an open reference to this display window
-  const existing = openedWindows.get(windowName);
-  if (existing && !existing.closed) {
-    const target = getSecondaryScreen(
-      cachedScreenDetails,
-      options?.preferredScreenLabel,
-    );
-    if (target) {
-      snapWindowToScreen(existing, target);
-    } else {
-      try {
-        existing.focus();
-      } catch {
-        // ignore
+): Promise<OpenDisplayResult> {
+  // 1. Obtain ScreenDetails BEFORE calling window.open() so Chrome shows the
+  //    Window Management prompt while Studio still has focus & user activation.
+  let details = cachedScreenDetails;
+  let permissionDenied = false;
+
+  if (!details && isWindowManagementSupported()) {
+    details = await getScreenDetailsSafe(true);
+    if (!details) {
+      const perm = await queryWindowManagementPermission();
+      if (perm === "denied") {
+        permissionDenied = true;
       }
     }
-    return existing;
   }
 
-  // 2. Determine initial bounds synchronously (so window.open stays inside user gesture)
-  const cachedTarget = getSecondaryScreen(
-    cachedScreenDetails,
-    options?.preferredScreenLabel,
-  );
+  const target = getSecondaryScreen(details, options?.preferredScreenLabel);
+  const targetLabel = target ? target.label || "Secondary Monitor" : null;
 
+  // 2. If Display window is already open, re-focus and snap to secondary monitor
+  const existing = openedWindows.get(windowName);
+  if (existing && !existing.closed) {
+    if (target) {
+      snapWindowToScreen(existing, target);
+      return {
+        win: existing,
+        placedOnSecondary: true,
+        targetLabel,
+        reason: "secondary",
+        message: `Moved Display to ${targetLabel}`,
+      };
+    }
+    try {
+      existing.focus();
+    } catch {
+      // ignore
+    }
+    return {
+      win: existing,
+      placedOnSecondary: false,
+      targetLabel: null,
+      reason: details ? "single-monitor" : permissionDenied ? "permission-denied" : !window.isSecureContext ? "insecure-context" : "unsupported-browser",
+      message: details
+        ? "Only 1 monitor detected — focused Display on current screen"
+        : permissionDenied
+        ? "Window Management permission denied — allow it in site settings"
+        : !window.isSecureContext
+        ? "Auto 2nd-screen requires localhost or HTTPS"
+        : "Auto 2nd-screen requires Chrome or Edge",
+    };
+  }
+
+  // 3. Compute target window bounds
   let initLeft: number;
   let initTop: number;
   let initWidth: number;
   let initHeight: number;
 
-  if (cachedTarget) {
-    initLeft = cachedTarget.availLeft;
-    initTop = cachedTarget.availTop;
-    initWidth = cachedTarget.availWidth;
-    initHeight = cachedTarget.availHeight;
-  } else if (isScreenExtended()) {
-    // Heuristic for extended desktop before permission is granted: place to the right of primary
-    const scr = window.screen as Screen & { availLeft?: number; availTop?: number };
-    const baseLeft = typeof scr.availLeft === "number" ? scr.availLeft : 0;
-    const baseTop = typeof scr.availTop === "number" ? scr.availTop : 0;
-    initWidth = window.screen.availWidth || 1920;
-    initHeight = window.screen.availHeight || 1080;
-    initLeft = baseLeft + initWidth;
-    initTop = baseTop;
+  if (target) {
+    initLeft = target.availLeft;
+    initTop = target.availTop;
+    initWidth = target.availWidth;
+    initHeight = target.availHeight;
   } else {
     initWidth = Math.min(1280, window.screen.availWidth || 1280);
     initHeight = Math.min(720, window.screen.availHeight || 720);
@@ -364,43 +398,83 @@ export function openDisplayOnSecondaryMonitor(
   const popupWin = window.open(url, windowName, features);
 
   if (!popupWin) {
-    // Last-resort fallback if popup features were blocked
-    return window.open(url, "_blank");
+    return {
+      win: null,
+      placedOnSecondary: false,
+      targetLabel,
+      reason: "popup-blocked",
+      message: targetLabel
+        ? `2nd screen (${targetLabel}) ready — click Display again to open`
+        : "Popup blocked — please allow popups and click Display again",
+    };
   }
 
   openedWindows.set(windowName, popupWin);
 
-  if (cachedTarget) {
+  if (target) {
     // Reinforce placement after open (some OS window managers clamp initial coords)
-    snapWindowToScreen(popupWin, cachedTarget);
+    snapWindowToScreen(popupWin, target);
     setTimeout(() => {
       if (!popupWin.closed) {
-        snapWindowToScreen(popupWin, cachedTarget);
+        snapWindowToScreen(popupWin, target);
       }
     }, 150);
-  } else if (isWindowManagementSupported()) {
-    // Request Window Management permission asynchronously and snap once resolved
-    void getScreenDetailsSafe(true).then((details) => {
-      if (!details) return;
-      const secondary = getSecondaryScreen(
-        details,
-        options?.preferredScreenLabel,
-      );
-      if (secondary && !popupWin.closed) {
-        snapWindowToScreen(popupWin, secondary);
-      }
-      // Also ensure Studio stays on Primary if it was on a secondary screen
-      void ensureStudioOnPrimaryMonitor(false);
-    });
-  } else {
-    try {
-      popupWin.focus();
-    } catch {
-      // ignore
-    }
+
+    // Ensure Studio remains on Primary if possible
+    void ensureStudioOnPrimaryMonitor(false);
+
+    return {
+      win: popupWin,
+      placedOnSecondary: true,
+      targetLabel,
+      reason: "secondary",
+      message: `Display opened on ${targetLabel}`,
+    };
   }
 
-  return popupWin;
+  try {
+    popupWin.focus();
+  } catch {
+    // ignore
+  }
+
+  if (!window.isSecureContext) {
+    return {
+      win: popupWin,
+      placedOnSecondary: false,
+      targetLabel: null,
+      reason: "insecure-context",
+      message: "Auto 2nd-screen requires localhost or HTTPS in Chrome/Edge",
+    };
+  }
+
+  if (!isWindowManagementSupported()) {
+    return {
+      win: popupWin,
+      placedOnSecondary: false,
+      targetLabel: null,
+      reason: "unsupported-browser",
+      message: "Auto 2nd-screen requires Chrome or Edge",
+    };
+  }
+
+  if (permissionDenied) {
+    return {
+      win: popupWin,
+      placedOnSecondary: false,
+      targetLabel: null,
+      reason: "permission-denied",
+      message: "Window Management blocked — allow it in browser site settings",
+    };
+  }
+
+  return {
+    win: popupWin,
+    placedOnSecondary: false,
+    targetLabel: null,
+    reason: "single-monitor",
+    message: "Only 1 monitor detected — opened Display on current screen",
+  };
 }
 
 /**

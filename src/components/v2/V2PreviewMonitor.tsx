@@ -134,79 +134,95 @@ export const V2PreviewMonitor: React.FC<V2PreviewMonitorProps> = ({
         />
 
         {/* Top Bar on Screen: Cyan Countdown Timer + Underline (Left) & Real Clock (Right) */}
-        {!state.liveState.isBlackout && (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "flex-start",
-              position: "relative",
-              zIndex: 3,
-              borderBottom:
-                isLiveCoverMedia || state.liveState.isClearText || !state.lines[state.cur]
-                  ? "none"
-                  : "1px solid rgba(255, 255, 255, 0.08)",
-              padding: isLiveCoverMedia ? "10px 14px 4px 14px" : "0 0 4px 0",
-              width: "100%",
-              boxSizing: "border-box",
-            }}
-          >
-            {/* Top Left Countdown Timer - only shown when text is active */}
-            {state.timerState.showOnDisplay &&
-            (state.timerState.status !== "idle" ||
-              currentTimerSec > 0 ||
-              state.timerState.durationSec > 0) &&
-            !state.liveState.isClearText &&
-            Boolean(state.lines[state.cur]) ? (
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <span
-                  style={{
-                    fontFamily: "Montserrat, sans-serif",
-                    fontSize: `${Math.round(18 * Math.max(0.6, Math.min(2.0, (state.timerState.fontSizeScale || 100) / 100)))}px`,
-                    fontWeight: 900,
-                    color: isOvertime
-                      ? "#ef4444"
-                      : isCritical
-                        ? "#f97316"
-                        : isWarning
-                          ? "#f59e0b"
-                          : "#60a5fa",
-                    lineHeight: 1,
-                  }}
-                >
-                  {formattedCountdown}
-                </span>
-                <div
-                  style={{
-                    height: "2px",
-                    width: "100%",
-                    background: isOvertime ? "#ef4444" : "#60a5fa",
-                    marginTop: "2px",
-                  }}
-                />
-              </div>
-            ) : (
-              <div />
-            )}
+        {(() => {
+          const showMiniTimer = Boolean(
+            state.timerState.showOnDisplay &&
+              (state.timerState.status !== "idle" ||
+                currentTimerSec > 0 ||
+                state.timerState.durationSec > 0) &&
+              !state.liveState.isClearText &&
+              Boolean(state.lines[state.cur]),
+          );
+          const showMiniClock = Boolean(
+            (state.timerState.showOnDisplay ?? true) &&
+              (state.timerState.showClockOnDisplay ?? true),
+          );
+          if (state.liveState.isBlackout || (!showMiniTimer && !showMiniClock)) {
+            return null;
+          }
+          return (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                position: "relative",
+                zIndex: 3,
+                borderBottom:
+                  isLiveCoverMedia || state.liveState.isClearText || !state.lines[state.cur]
+                    ? "none"
+                    : "1px solid rgba(255, 255, 255, 0.08)",
+                padding: isLiveCoverMedia ? "10px 14px 4px 14px" : "0 0 4px 0",
+                width: "100%",
+                boxSizing: "border-box",
+              }}
+            >
+              {/* Top Left Countdown Timer - only shown when text is active */}
+              {showMiniTimer ? (
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  <span
+                    style={{
+                      fontFamily: "Montserrat, sans-serif",
+                      fontSize: `${Math.round(18 * Math.max(0.6, Math.min(2.0, (state.timerState.fontSizeScale ?? 120) / 100)))}px`,
+                      fontWeight: 900,
+                      color: isOvertime
+                        ? "#ef4444"
+                        : isCritical
+                          ? "#f97316"
+                          : isWarning
+                            ? "#f59e0b"
+                            : "#60a5fa",
+                      lineHeight: 1,
+                    }}
+                  >
+                    {formattedCountdown}
+                  </span>
+                  <div
+                    style={{
+                      height: "2px",
+                      width: "100%",
+                      background: isOvertime ? "#ef4444" : "#60a5fa",
+                      marginTop: "2px",
+                    }}
+                  />
+                </div>
+              ) : (
+                <div />
+              )}
 
-            {/* Top Right Digital Clock */}
-            <div style={{ textAlign: "right" }}>
-              <span
-                style={{
-                  fontFamily: "Montserrat, sans-serif",
-                  fontSize: "11px",
-                  fontWeight: 800,
-                  color: "#f59e0b",
-                }}
-              >
-                {new Date(now).toLocaleTimeString("en-US", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
+              {/* Top Right Digital Clock */}
+              {showMiniClock ? (
+                <div style={{ textAlign: "right" }}>
+                  <span
+                    style={{
+                      fontFamily: "Montserrat, sans-serif",
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      color: "#f59e0b",
+                    }}
+                  >
+                    {new Date(now).toLocaleTimeString("en-US", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </div>
+              ) : (
+                <div />
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Center: Live Scripture Text OR Centered Hero Timer when text cleared */}
         {!state.liveState.isBlackout &&
@@ -227,7 +243,7 @@ export const V2PreviewMonitor: React.FC<V2PreviewMonitorProps> = ({
                 <span
                   style={{
                     fontFamily: "Montserrat, sans-serif",
-                    fontSize: `${Math.round(32 * Math.max(0.6, Math.min(2.0, (state.timerState.fontSizeScale || 100) / 100)))}px`,
+                    fontSize: `${Math.round(32 * Math.max(0.6, Math.min(2.0, (state.timerState.clearTextFontSizeScale ?? 180) / 100)))}px`,
                     fontWeight: 900,
                     color: isOvertime
                       ? "#ef4444"
@@ -248,7 +264,7 @@ export const V2PreviewMonitor: React.FC<V2PreviewMonitorProps> = ({
                 <div
                   style={{
                     height: "2.5px",
-                    width: `${Math.round(45 * Math.max(0.6, Math.min(2.0, (state.timerState.fontSizeScale || 100) / 100)))}px`,
+                    width: `${Math.round(45 * Math.max(0.6, Math.min(2.0, (state.timerState.clearTextFontSizeScale ?? 180) / 100)))}px`,
                     background: isOvertime ? "#ef4444" : "#60a5fa",
                     marginTop: "4px",
                     borderRadius: "2px",

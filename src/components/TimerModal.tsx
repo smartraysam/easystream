@@ -639,7 +639,7 @@ export const TimerModal: React.FC<TimerModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', gap: '4px' }}>
                   {[100, 125, 150, 175, 200, 250].map((scale) => {
-                    const isSelected = (timerState.fontSizeScale || 100) === scale;
+                    const isSelected = (timerState.fontSizeScale ?? 120) === scale;
                     return (
                       <button
                         key={scale}
@@ -666,7 +666,7 @@ export const TimerModal: React.FC<TimerModalProps> = ({
                     min={80}
                     max={300}
                     step={5}
-                    value={timerState.fontSizeScale || 100}
+                    value={timerState.fontSizeScale ?? 120}
                     onChange={(e) => onSetTimerConfig({ fontSizeScale: Number(e.target.value) })}
                     style={{ width: '70px', accentColor: '#38bdf8', cursor: 'pointer' }}
                   />
@@ -677,7 +677,7 @@ export const TimerModal: React.FC<TimerModalProps> = ({
                     minWidth: '34px',
                     fontVariantNumeric: 'tabular-nums'
                   }}>
-                    {timerState.fontSizeScale || 100}%
+                    {timerState.fontSizeScale ?? 120}%
                   </span>
                 </div>
               </div>
@@ -1401,13 +1401,13 @@ export const TimerModal: React.FC<TimerModalProps> = ({
                     padding: '2px 8px',
                     borderRadius: '6px',
                   }}>
-                    {timerState.fontSizeScale || 100}%
+                    {timerState.fontSizeScale ?? 120}%
                   </span>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px' }}>
                   {[100, 125, 150, 175, 200, 250].map((scale) => {
-                    const isSelected = (timerState.fontSizeScale || 100) === scale;
+                    const isSelected = (timerState.fontSizeScale ?? 120) === scale;
                     return (
                       <button
                         key={scale}
@@ -1433,7 +1433,7 @@ export const TimerModal: React.FC<TimerModalProps> = ({
                   min={80}
                   max={300}
                   step={5}
-                  value={timerState.fontSizeScale || 100}
+                  value={timerState.fontSizeScale ?? 120}
                   onChange={(e) => onSetTimerConfig({ fontSizeScale: Number(e.target.value) })}
                   style={{ width: '100%', accentColor: '#38bdf8', cursor: 'pointer' }}
                 />
@@ -1562,13 +1562,13 @@ export const TimerModal: React.FC<TimerModalProps> = ({
                       padding: '3px 10px',
                       borderRadius: '6px',
                     }}>
-                      {timerState.fontSizeScale || 100}%
+                      {timerState.fontSizeScale ?? 120}%
                     </span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px' }}>
                     {[100, 125, 150, 175, 200, 250].map((scale) => {
-                      const isSelected = (timerState.fontSizeScale || 100) === scale;
+                      const isSelected = (timerState.fontSizeScale ?? 120) === scale;
                       return (
                         <button
                           key={scale}
@@ -1594,7 +1594,7 @@ export const TimerModal: React.FC<TimerModalProps> = ({
                     min={80}
                     max={300}
                     step={5}
-                    value={timerState.fontSizeScale || 100}
+                    value={timerState.fontSizeScale ?? 120}
                     onChange={(e) => onSetTimerConfig({ fontSizeScale: Number(e.target.value) })}
                     style={{ width: '100%', accentColor: '#38bdf8', cursor: 'pointer' }}
                   />

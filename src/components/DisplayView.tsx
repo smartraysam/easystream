@@ -385,7 +385,8 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
   };
 
   // Dynamic adaptive font scaling & container auto-fit for Scripture & Lyrics
-  const timerScale = Math.max(0.5, Math.min(3.0, (timerState.fontSizeScale || 100) / 100));
+  const textTimerScale = Math.max(0.5, Math.min(3.0, (timerState.fontSizeScale ?? 120) / 100));
+  const clearTextTimerScale = Math.max(0.5, Math.min(3.0, (timerState.clearTextFontSizeScale ?? 180) / 100));
 
   const activeDisplayText = isScriptureCategory ? cleanVerseText : displayedLine;
   const activeVerticalAlign = isScriptureCategory
@@ -733,7 +734,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
               <div
                 style={{
                   fontFamily: 'Montserrat, "Outfit", "Inter", sans-serif',
-                  fontSize: `clamp(${Math.round(68 * timerScale)}px, ${(8.8 * timerScale).toFixed(1)}vw, ${Math.round(118 * timerScale)}px)`,
+                  fontSize: `clamp(${Math.round(68 * textTimerScale)}px, ${(8.8 * textTimerScale).toFixed(1)}vw, ${Math.round(118 * textTimerScale)}px)`,
                   fontWeight: 900,
                   letterSpacing: '-0.02em',
                   fontVariantNumeric: 'tabular-nums',
@@ -940,7 +941,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
               <div
                 style={{
                   fontFamily: 'Montserrat, "Outfit", "Inter", sans-serif',
-                  fontSize: `clamp(${Math.round(100 * timerScale)}px, ${(17 * timerScale).toFixed(1)}vw, ${Math.round(250 * timerScale)}px)`,
+                  fontSize: `clamp(${Math.round(100 * clearTextTimerScale)}px, ${(17 * clearTextTimerScale).toFixed(1)}vw, ${Math.round(250 * clearTextTimerScale)}px)`,
                   fontWeight: 900,
                   letterSpacing: '-0.035em',
                   fontVariantNumeric: 'tabular-nums',
@@ -969,7 +970,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
               <div
                 style={{
                   height: '7px',
-                  width: `clamp(${Math.round(200 * timerScale)}px, ${(32 * timerScale).toFixed(1)}vw, ${Math.round(480 * timerScale)}px)`,
+                  width: `clamp(${Math.round(200 * clearTextTimerScale)}px, ${(32 * clearTextTimerScale).toFixed(1)}vw, ${Math.round(480 * clearTextTimerScale)}px)`,
                   background: isOvertime
                     ? '#ef4444'
                     : isCritical

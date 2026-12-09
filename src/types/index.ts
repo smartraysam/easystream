@@ -208,7 +208,8 @@ export interface TimerState {
   activeSlotIndex: number;    // Index of the currently active program slot
   autoAdvance: boolean;       // Automatically advance and start the next slot on 00:00
   showNextProgramAlert: boolean; // Slide 'Next program: ...' banner on time up
-  fontSizeScale?: number;     // Font size percentage scale for timer display digits (e.g. 100, 150, 200)
+  fontSizeScale?: number;     // Font size percentage scale for timer display digits when text is displayed (default 120)
+  clearTextFontSizeScale?: number; // Font size percentage scale for hero timer digits when text is cleared (default 180)
   showOnDisplay?: boolean;    // Show countdown / overtime timer on the live display
   showClockOnDisplay?: boolean;// Show current real-world clock time on the live display
   timerPosition?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'top-center' | 'bottom-center'; // Position on live display

@@ -3317,7 +3317,12 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
             ) : (
             currentScheduleItems.map((item, idx) => {
               const isSelected = selectedScheduleId === item.id;
-              const isLiveScheduleItem = idx === state.activeScheduleIndex;
+              const normalizedLiveTitle = (state.title || "").trim().toLowerCase();
+              const normalizedItemTitle = (item.title || "").trim().toLowerCase();
+              const isLiveScheduleItem =
+                idx === state.activeScheduleIndex &&
+                Boolean(normalizedLiveTitle) &&
+                normalizedLiveTitle === normalizedItemTitle;
               const hasOrder = typeof item.order === "number" && item.order > 0;
               const hasDuration = typeof item.durationSec === "number" && item.durationSec > 0;
               const durationMins = hasDuration ? Math.max(1, Math.round(item.durationSec! / 60)) : 0;
