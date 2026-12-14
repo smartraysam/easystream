@@ -10,12 +10,18 @@ import {
 } from "../types";
 import {
   BIBLE_BOOKS,
+  BIBLE_BOOK_MAP,
   BibleBook,
-  getBibleSuggestions,
   findBestBookMatch,
   BibleSuggestion,
   AVAILABLE_BIBLE_VERSIONS,
 } from "../data/bibleBooks";
+import { useScriptureSuggestions } from "../hooks/useScriptureSuggestions";
+import {
+  broadcastVoiceStopAll,
+  useVoiceScriptureSearch,
+  VoiceProvider,
+} from "../hooks/useVoiceScriptureSearch";
 import { parseLyricsToSlides } from "../utils/lyricParser";
 import {
   MonitorStatus,
@@ -135,8 +141,12 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
   // -------------------------------------------------------------
   const [showTypographyModal, setShowTypographyModal] = useState(false);
   const [formatModalTab, setFormatModalTab] = useState<
-    "scripture" | "lyrics" | "layout" | "general"
+    "scripture" | "lyrics" | "layout" | "general" | "voice"
   >("scripture");
+  const [voiceStatus, setVoiceStatus] = useState<{
+    isListening: boolean;
+    provider: VoiceProvider;
+  }>({ isListening: false, provider: "browser" });
 
   // -------------------------------------------------------------
   // Lyric Projection & Search State (Local + Online)
@@ -700,10 +710,30 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showTypographyModal]);
 
-  const suggestions: BibleSuggestion[] = useMemo(() => {
-    if (!searchQuery.trim() || !showSuggestions) return [];
-    return getBibleSuggestions(searchQuery, selectedVersion);
-  }, [searchQuery, showSuggestions, selectedVersion]);
+  const { suggestions } = useScriptureSuggestions(
+    searchQuery,
+    selectedVersion,
+    showSuggestions,
+  );
+
+  // Voice Bible Search for QuickDeck / Classic layout
+  const v2VoiceScripture = useVoiceScriptureSearch({
+    onReferenceDetected: (ref, { autoGoLive }) => {
+      const targetVersion = ref.version || selectedVersion;
+      setActiveTab("scripture");
+      setSearchQuery(ref.formatted);
+      setShowSuggestions(false);
+      fetchScripture(ref.formatted, targetVersion, autoGoLive, ref.verseStart);
+    },
+    onListeningChange: (isListening, provider) => {
+      setVoiceStatus({ isListening, provider });
+    },
+  });
+
+  const handleOpenVoiceSettings = () => {
+    setFormatModalTab("voice");
+    setShowTypographyModal(true);
+  };
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
@@ -860,9 +890,13 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
       }
     }
 
-    if (!hasChapterNumber(raw)) {
+    const isBareBookOnly =
+      !hasChapterNumber(raw) &&
+      (Boolean(BIBLE_BOOK_MAP[raw.toLowerCase()]) || raw.length < 3);
+
+    if (isBareBookOnly) {
       setSearchError(
-        `Please include a chapter number (e.g. "${raw} 1" or "${raw} 3:16").`,
+        `Please include a chapter number (e.g. "${raw} 1" or "${raw} 3:16") or type a Bible phrase.`,
       );
       setShowSuggestions(true);
       return;
@@ -894,9 +928,15 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
         setScriptureResult(data);
         setSearchError(null);
 
+        if (data.matchedFromPhrase && data.matchedReference) {
+          setSearchQuery(data.matchedReference);
+        }
+
         const verseMatch = raw.match(/[:\s](\d+)(?:[-–—]\d+)?$/);
         const effectiveVerseNum =
-          effectiveFocusVerse ?? (verseMatch ? parseInt(verseMatch[1], 10) : null);
+          data.matchedFromPhrase && typeof data.matchedVerse === "number"
+            ? data.matchedVerse
+            : effectiveFocusVerse ?? (verseMatch ? parseInt(verseMatch[1], 10) : null);
         if (effectiveVerseNum !== null) {
           setSelectedVerseNumber(effectiveVerseNum);
         }
@@ -987,7 +1027,11 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
     } else if (sug.type === "chapter") {
       setSelectedVerseNumber(null);
       updateQueryAndFocusEnd(`${sug.text}:`);
-    } else if (sug.type === "verse" || sug.type === "version") {
+    } else if (
+      sug.type === "verse" ||
+      sug.type === "version" ||
+      sug.type === "phrase"
+    ) {
       setSearchQuery(sug.text);
       setShowSuggestions(false);
       fetchScripture(sug.text, selectedVersion, true);
@@ -1340,6 +1384,11 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
         displayPlacementNotice={displayPlacementNotice}
         onSelectSecondaryMonitor={handleSelectSecondaryMonitor}
         onMoveStudioToPrimary={handleMoveStudioToPrimary}
+        voiceStatus={voiceStatus}
+        onStopVoice={() => {
+          broadcastVoiceStopAll();
+          setVoiceStatus((prev) => ({ ...prev, isListening: false }));
+        }}
         onOpenSettings={() => {
           setFormatModalTab(activeTab === "lyrics" ? "lyrics" : "scripture");
           setShowTypographyModal(true);
@@ -1399,6 +1448,10 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
           combinedSongResults={combinedSongResults}
           liveFeedback={liveFeedback}
           setLiveFeedback={setLiveFeedback}
+          onOpenVoiceSettings={handleOpenVoiceSettings}
+          onVoiceListeningChange={(isListening, provider) =>
+            setVoiceStatus({ isListening, provider })
+          }
         />
       ) : (
         <>
@@ -1480,6 +1533,8 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
               setSelectedChapter={setSelectedChapter}
               setSelectedVerseNumber={setSelectedVerseNumber}
               setScriptureResult={setScriptureResult}
+              voice={v2VoiceScripture}
+              onOpenVoiceSettings={handleOpenVoiceSettings}
             />
           )}
 

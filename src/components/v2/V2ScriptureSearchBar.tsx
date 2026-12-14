@@ -6,9 +6,18 @@ import {
   BookOpen,
   AlertTriangle,
 } from "lucide-react";
-import { AVAILABLE_BIBLE_VERSIONS, BibleSuggestion, findBestBookMatch } from "../../data/bibleBooks";
+import {
+  AVAILABLE_BIBLE_VERSIONS,
+  BibleSuggestion,
+  findBestBookMatch,
+  findBookAutoCompleteMatch,
+  findExactBibleBook,
+} from "../../data/bibleBooks";
+import { getHighlightedSnippetSegments } from "../../hooks/useScriptureSuggestions";
 import { POPULAR_SCRIPTURES, OnlineScriptureResult } from "./types";
 import { AppState } from "../../types";
+import { UseVoiceScriptureSearchReturn } from "../../hooks/useVoiceScriptureSearch";
+import { VoiceScriptureControl } from "./VoiceScriptureControl";
 
 interface V2ScriptureSearchBarProps {
   searchQuery: string;
@@ -46,6 +55,8 @@ interface V2ScriptureSearchBarProps {
   setSelectedChapter: (ch: number | null) => void;
   setSelectedVerseNumber: (v: number | null) => void;
   setScriptureResult: (res: OnlineScriptureResult | null) => void;
+  voice?: UseVoiceScriptureSearchReturn;
+  onOpenVoiceSettings?: () => void;
 }
 
 export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
@@ -79,6 +90,8 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
   setSelectedChapter,
   setSelectedVerseNumber,
   setScriptureResult,
+  voice,
+  onOpenVoiceSettings,
 }) => {
   return (
     <section
@@ -174,73 +187,77 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
                 }
               }
 
-              // 1. Spaced verse with trailing space: e.g. "John 3 16 " -> "John 3:16-"
+              // 1. Spaced verse with trailing space: e.g. "John 3 16 " -> "John 3:16-" (only if book is a real Bible book)
               const spacedVerseTrailingSpace = val.match(
                 /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+)\s+(\d+)\s+$/,
               );
               if (spacedVerseTrailingSpace) {
                 const bookCandidate = spacedVerseTrailingSpace[1].trim();
-                const chapterNum = spacedVerseTrailingSpace[2];
-                const verseNum = spacedVerseTrailingSpace[3];
-                const matchedBook = findBestBookMatch(bookCandidate);
-                const canonicalBook = matchedBook
-                  ? matchedBook.name
-                  : bookCandidate;
-                updateQueryAndFocusEnd(
-                  `${canonicalBook} ${chapterNum}:${verseNum}-`,
-                );
-                return;
+                const matchedBook = findExactBibleBook(bookCandidate);
+                if (matchedBook) {
+                  const chapterNum = spacedVerseTrailingSpace[2];
+                  const verseNum = spacedVerseTrailingSpace[3];
+                  updateQueryAndFocusEnd(
+                    `${matchedBook.name} ${chapterNum}:${verseNum}-`,
+                  );
+                  return;
+                }
               }
 
-              // 2. Spaced verse auto-format without trailing space
+              // 2. Spaced verse auto-format without trailing space (only if book is a real Bible book)
               const spacedVerseMatch = val.match(
                 /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+)\s+(\d+)$/,
               );
               if (spacedVerseMatch) {
                 const bookCandidate = spacedVerseMatch[1].trim();
-                const chapterNum = spacedVerseMatch[2];
-                const verseNum = spacedVerseMatch[3];
-                const matchedBook = findBestBookMatch(bookCandidate);
-                const canonicalBook = matchedBook
-                  ? matchedBook.name
-                  : bookCandidate;
-                updateQueryAndFocusEnd(
-                  `${canonicalBook} ${chapterNum}:${verseNum}`,
-                );
-                return;
+                const matchedBook = findExactBibleBook(bookCandidate);
+                if (matchedBook) {
+                  const chapterNum = spacedVerseMatch[2];
+                  const verseNum = spacedVerseMatch[3];
+                  updateQueryAndFocusEnd(
+                    `${matchedBook.name} ${chapterNum}:${verseNum}`,
+                  );
+                  return;
+                }
               }
 
-              // 3. Auto-insert "-" if user typed space after verse number
+              // 3. Auto-insert "-" if user typed space after verse number (only if book is a real Bible book)
               const trailingSpaceAfterVerse = val.match(
-                /^([1-3]?\s*[a-zA-Z\s]+?\s+\d+:\d+)\s+$/,
+                /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+:\d+)\s+$/,
               );
               if (trailingSpaceAfterVerse) {
-                updateQueryAndFocusEnd(`${trailingSpaceAfterVerse[1]}-`);
-                return;
+                const matchedBook = findExactBibleBook(
+                  trailingSpaceAfterVerse[1].trim(),
+                );
+                if (matchedBook) {
+                  updateQueryAndFocusEnd(
+                    `${matchedBook.name} ${trailingSpaceAfterVerse[2]}-`,
+                  );
+                  return;
+                }
               }
 
-              // 4. Auto-insert colon if user typed space after chapter number
+              // 4. Auto-insert colon if user typed space after chapter number (only if book is a real Bible book)
               const trailingSpaceAfterChapter = val.match(
                 /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+)\s+$/,
               );
               if (trailingSpaceAfterChapter) {
                 const bookCandidate = trailingSpaceAfterChapter[1].trim();
-                const chapterNum = trailingSpaceAfterChapter[2];
-                const matchedBook = findBestBookMatch(bookCandidate);
-                const canonicalBook = matchedBook
-                  ? matchedBook.name
-                  : bookCandidate;
-                updateQueryAndFocusEnd(`${canonicalBook} ${chapterNum}:`);
-                return;
+                const matchedBook = findExactBibleBook(bookCandidate);
+                if (matchedBook) {
+                  const chapterNum = trailingSpaceAfterChapter[2];
+                  updateQueryAndFocusEnd(`${matchedBook.name} ${chapterNum}:`);
+                  return;
+                }
               }
 
-              // 5. Auto-complete book name on trailing space
+              // 5. Auto-complete book name on trailing space (only explicit book abbreviations/prefixes, never common words)
               const trailingSpaceAfterBook = val.match(
                 /^([1-3]?\s*[a-zA-Z]{2,})\s+$/,
               );
               if (trailingSpaceAfterBook) {
                 const bookCandidate = trailingSpaceAfterBook[1].trim();
-                const matchedBook = findBestBookMatch(bookCandidate);
+                const matchedBook = findBookAutoCompleteMatch(bookCandidate);
                 if (
                   matchedBook &&
                   matchedBook.name.toLowerCase() !== val.trim().toLowerCase()
@@ -325,47 +342,55 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
                 }
 
                 const bookVerseMatch = trimmed.match(
-                  /^([1-3]?\s*[a-zA-Z\s]+?\s+\d+:\d+)$/,
+                  /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+:\d+)$/,
                 );
                 if (bookVerseMatch && e.key === " ") {
-                  e.preventDefault();
-                  updateQueryAndFocusEnd(`${trimmed}-`);
-                  return;
+                  const matchedBook = findExactBibleBook(
+                    bookVerseMatch[1].trim(),
+                  );
+                  if (matchedBook) {
+                    e.preventDefault();
+                    updateQueryAndFocusEnd(
+                      `${matchedBook.name} ${bookVerseMatch[2]}-`,
+                    );
+                    return;
+                  }
                 }
 
                 const spacedVerseMatch = trimmed.match(
                   /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+)\s+(\d+)$/,
                 );
                 if (spacedVerseMatch && e.key === " ") {
-                  e.preventDefault();
                   const bookPart = spacedVerseMatch[1].trim();
-                  const chapterPart = spacedVerseMatch[2];
-                  const versePart = spacedVerseMatch[3];
-                  const matchedBook = findBestBookMatch(bookPart);
-                  const canonicalBook = matchedBook
-                    ? matchedBook.name
-                    : bookPart;
-                  updateQueryAndFocusEnd(
-                    `${canonicalBook} ${chapterPart}:${versePart}-`,
-                  );
-                  return;
+                  const matchedBook = findExactBibleBook(bookPart);
+                  if (matchedBook) {
+                    e.preventDefault();
+                    const chapterPart = spacedVerseMatch[2];
+                    const versePart = spacedVerseMatch[3];
+                    updateQueryAndFocusEnd(
+                      `${matchedBook.name} ${chapterPart}:${versePart}-`,
+                    );
+                    return;
+                  }
                 }
 
                 const bookChapterMatch = trimmed.match(
                   /^([1-3]?\s*[a-zA-Z\s]+?)\s+(\d+)$/,
                 );
                 if (bookChapterMatch) {
-                  e.preventDefault();
                   const bookPart = bookChapterMatch[1].trim();
-                  const chapterPart = bookChapterMatch[2];
-                  const matchedBook = findBestBookMatch(bookPart);
-                  const canonicalBook = matchedBook
-                    ? matchedBook.name
-                    : bookPart;
-                  updateQueryAndFocusEnd(
-                    `${canonicalBook} ${chapterPart}:`,
-                  );
-                  return;
+                  const matchedBook =
+                    e.key === "Tab"
+                      ? findBestBookMatch(bookPart)
+                      : findExactBibleBook(bookPart);
+                  if (matchedBook) {
+                    e.preventDefault();
+                    const chapterPart = bookChapterMatch[2];
+                    updateQueryAndFocusEnd(
+                      `${matchedBook.name} ${chapterPart}:`,
+                    );
+                    return;
+                  }
                 }
 
                 if (e.key === " " && /^[1-3]$/.test(trimmed)) {
@@ -373,10 +398,13 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
                 }
 
                 const bookOnlyMatch = trimmed.match(
-                  /^([1-3]?\s*[a-zA-Z\s]+)$/,
+                  /^([1-3]?\s*[a-zA-Z]+)$/,
                 );
                 if (bookOnlyMatch) {
-                  const matchedBook = findBestBookMatch(trimmed);
+                  const matchedBook =
+                    e.key === "Tab"
+                      ? findBestBookMatch(trimmed)
+                      : findBookAutoCompleteMatch(trimmed);
                   if (matchedBook) {
                     e.preventDefault();
                     updateQueryAndFocusEnd(`${matchedBook.name} `);
@@ -440,7 +468,7 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
                 return;
               }
             }}
-            placeholder="Search reference e.g., 'John 3:16', 'Gen 1', 'Romans 8:28', 'Psalm 23'..."
+            placeholder="Search reference or phrase e.g., 'John 3:16', 'For God so loved', 'The Lord is my shepherd'..."
             style={{
               width: "100%",
               padding: "11px 44px 11px 44px",
@@ -516,19 +544,26 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
                 boxShadow:
                   "0 20px 40px rgba(0, 0, 0, 0.85), 0 0 20px rgba(56, 189, 248, 0.2)",
                 zIndex: 100,
-                overflow: "hidden",
+                maxHeight: "380px",
+                overflowY: "auto",
               }}
             >
               {suggestions.map((sug, idx) => {
                 const isActive = idx === activeSuggestionIndex;
+                const snippetSegments = sug.snippet
+                  ? getHighlightedSnippetSegments(
+                      sug.snippet,
+                      sug.type === "phrase" ? searchQuery : "",
+                    )
+                  : [];
                 return (
                   <div
-                    key={idx}
+                    key={`${sug.type}-${sug.text}-${idx}`}
                     style={{
                       padding: "10px 14px",
                       display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
+                      flexDirection: "column",
+                      gap: "4px",
                       cursor: "pointer",
                       background: isActive
                         ? "rgba(56, 189, 248, 0.2)"
@@ -549,40 +584,92 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: "9px",
+                        justifyContent: "space-between",
+                        gap: "10px",
                       }}
                     >
-                      <BookOpen size={14} color="#38bdf8" />
-                      <span
+                      <div
                         style={{
-                          fontSize: "14px",
-                          fontWeight: 700,
-                          color: "#ffffff",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "9px",
+                          minWidth: 0,
                         }}
                       >
-                        {sug.label}
-                      </span>
-                      {sug.subLabel && (
+                        <BookOpen
+                          size={14}
+                          color={sug.type === "phrase" ? "#fbbf24" : "#38bdf8"}
+                          style={{ flexShrink: 0 }}
+                        />
                         <span
-                          style={{ fontSize: "11px", color: "#94a3b8" }}
+                          style={{
+                            fontSize: "14px",
+                            fontWeight: 700,
+                            color: "#ffffff",
+                          }}
                         >
-                          • {sug.subLabel}
+                          {sug.label}
+                        </span>
+                        {sug.subLabel && (
+                          <span
+                            style={{ fontSize: "11px", color: "#94a3b8" }}
+                          >
+                            • {sug.subLabel}
+                          </span>
+                        )}
+                      </div>
+                      {sug.badge && (
+                        <span
+                          style={{
+                            fontSize: "10px",
+                            fontWeight: 800,
+                            padding: "2px 8px",
+                            background:
+                              sug.type === "phrase"
+                                ? "rgba(251, 191, 36, 0.15)"
+                                : "rgba(56, 189, 248, 0.15)",
+                            color:
+                              sug.type === "phrase" ? "#fbbf24" : "#38bdf8",
+                            borderRadius: "4px",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {sug.badge}
                         </span>
                       )}
                     </div>
-                    {sug.badge && (
-                      <span
+                    {sug.snippet && (
+                      <div
                         style={{
-                          fontSize: "10px",
-                          fontWeight: 800,
-                          padding: "2px 8px",
-                          background: "rgba(56, 189, 248, 0.15)",
-                          color: "#38bdf8",
-                          borderRadius: "4px",
+                          fontSize: "12px",
+                          lineHeight: 1.45,
+                          color: "#cbd5e1",
+                          paddingLeft: "23px",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
                         }}
                       >
-                        {sug.badge}
-                      </span>
+                        {snippetSegments.map((seg, sIdx) =>
+                          seg.highlight ? (
+                            <mark
+                              key={sIdx}
+                              style={{
+                                background: "rgba(251, 191, 36, 0.22)",
+                                color: "#fde68a",
+                                borderRadius: "2px",
+                                padding: "0 2px",
+                                fontWeight: 700,
+                              }}
+                            >
+                              {seg.text}
+                            </mark>
+                          ) : (
+                            <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                          ),
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -590,6 +677,19 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
             </div>
           )}
         </div>
+
+        {/* Voice Bible Search Control (Browser / Gemini / OpenAI) */}
+        {voice && (
+          <VoiceScriptureControl
+            voice={voice}
+            onOpenVoiceSettings={onOpenVoiceSettings}
+            onGoLiveDetected={(formattedRef, version) => {
+              setSearchQuery(formattedRef);
+              setShowSuggestions(false);
+              onFetchScripture(formattedRef, version || selectedVersion, true);
+            }}
+          />
+        )}
 
         {/* Translation Dropdown */}
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>

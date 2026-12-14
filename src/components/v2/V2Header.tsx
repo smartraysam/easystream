@@ -9,6 +9,7 @@ import {
   Monitor,
   AlertTriangle,
   X,
+  Mic,
 } from "lucide-react";
 import { AppState, LiveState } from "../../types";
 import { MonitorStatus } from "../../utils/screenManager";
@@ -28,6 +29,8 @@ interface V2HeaderProps {
   displayPlacementNotice?: { text: string; tone: "success" | "warn" } | null;
   onSelectSecondaryMonitor?: (label: string) => void;
   onMoveStudioToPrimary?: () => void;
+  voiceStatus?: { isListening: boolean; provider: string } | null;
+  onStopVoice?: () => void;
 }
 
 export const V2Header: React.FC<V2HeaderProps> = ({
@@ -45,6 +48,8 @@ export const V2Header: React.FC<V2HeaderProps> = ({
   displayPlacementNotice,
   onSelectSecondaryMonitor,
   onMoveStudioToPrimary,
+  voiceStatus,
+  onStopVoice,
 }) => {
   const [dismissedPrimaryNotice, setDismissedPrimaryNotice] = useState(false);
 
@@ -158,6 +163,34 @@ export const V2Header: React.FC<V2HeaderProps> = ({
 
       {/* Right Actions: Display Screen & Studio Switcher */}
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        {voiceStatus?.isListening && (
+          <button
+            type="button"
+            onClick={onStopVoice}
+            title="Voice Bible Search is active — click to stop listening"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "4px 10px",
+              borderRadius: "999px",
+              background: "rgba(239, 68, 68, 0.18)",
+              border: "1px solid rgba(239, 68, 68, 0.55)",
+              color: "#fca5a5",
+              fontSize: "11px",
+              fontWeight: 800,
+              cursor: "pointer",
+              boxShadow: "0 0 12px rgba(239, 68, 68, 0.3)",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <Mic size={13} color="#f87171" />
+            <span>
+              Voice Live ({voiceStatus.provider.toUpperCase()})
+            </span>
+            <X size={11} />
+          </button>
+        )}
         {liveFeedback && (
           <span
             style={{

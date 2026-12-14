@@ -19,8 +19,10 @@ import {
   MoveVertical,
   ArrowDown,
   Layout,
-  Tv2
+  Tv2,
+  Mic
 } from 'lucide-react';
+import { VoiceAiSettingsPanel } from './v2/VoiceAiSettingsPanel';
 import { 
   PresentationTheme, 
   PresenterLayout,
@@ -41,7 +43,7 @@ interface FormatSettingsModalProps {
   timerState?: TimerState;
   onUpdateTheme: (theme: Partial<PresentationTheme>) => void;
   onSetTimerConfig?: (config: Partial<TimerState>) => void;
-  initialTab?: 'scripture' | 'lyrics' | 'layout' | 'general';
+  initialTab?: 'scripture' | 'lyrics' | 'layout' | 'general' | 'voice';
   activeCategory?: ScheduleCategory;
   sampleTitle?: string;
   sampleVerse?: string;
@@ -84,7 +86,7 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
   sampleTitle,
   sampleVerse,
 }) => {
-  const [activeTab, setActiveTab] = useState<'scripture' | 'lyrics' | 'layout' | 'general'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'scripture' | 'lyrics' | 'layout' | 'general' | 'voice'>(initialTab);
 
   // Update active tab when initialTab changes
   useEffect(() => {
@@ -419,6 +421,31 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
           >
             <Tv size={15} />
             <span>Display & Timer</span>
+          </button>
+
+          <button
+            id="settings-tab-voice"
+            onClick={() => setActiveTab('voice')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '9px 18px',
+              borderRadius: '999px',
+              border: activeTab === 'voice' ? '1.5px solid #38bdf8' : '1px solid rgba(255, 255, 255, 0.08)',
+              background: activeTab === 'voice'
+                ? 'linear-gradient(135deg, rgba(167, 139, 250, 0.25) 0%, rgba(56, 189, 248, 0.18) 100%)'
+                : 'rgba(255, 255, 255, 0.04)',
+              color: activeTab === 'voice' ? '#e0f2fe' : '#94a3b8',
+              fontSize: '12.5px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              boxShadow: activeTab === 'voice' ? '0 0 16px rgba(167, 139, 250, 0.28)' : 'none',
+            }}
+          >
+            <Mic size={15} />
+            <span>Voice & AI</span>
           </button>
         </div>
 
@@ -3162,6 +3189,11 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* ========================================================== */}
+          {/* TAB 5: VOICE BIBLE SEARCH & AI PROVIDERS                   */}
+          {/* ========================================================== */}
+          {activeTab === 'voice' && <VoiceAiSettingsPanel />}
         </div>
 
         {/* ============================================================ */}
@@ -3177,26 +3209,30 @@ export const FormatSettingsModal: React.FC<FormatSettingsModalProps> = ({
             background: 'rgba(255, 255, 255, 0.02)',
           }}
         >
-          <button
-            onClick={resetCurrentTabDefaults}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: '#94a3b8',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <RotateCcw size={13} />
-            <span>Reset {activeTab === 'scripture' ? 'Scripture' : activeTab === 'lyrics' ? 'Lyrics' : activeTab === 'layout' ? 'Layout' : 'Display'} to Defaults</span>
-          </button>
+          {activeTab !== 'voice' ? (
+            <button
+              onClick={resetCurrentTabDefaults}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '8px',
+                background: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                color: '#94a3b8',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <RotateCcw size={13} />
+              <span>Reset {activeTab === 'scripture' ? 'Scripture' : activeTab === 'lyrics' ? 'Lyrics' : activeTab === 'layout' ? 'Layout' : 'Display'} to Defaults</span>
+            </button>
+          ) : (
+            <div />
+          )}
 
           <button
             onClick={onClose}

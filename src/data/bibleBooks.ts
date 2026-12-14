@@ -9,9 +9,10 @@ export interface BibleBook {
 
 export interface BibleSuggestion {
   text: string;
-  type: 'book' | 'chapter' | 'verse' | 'version';
+  type: 'book' | 'chapter' | 'verse' | 'version' | 'phrase';
   label: string;
   subLabel?: string;
+  snippet?: string;
   badge?: string;
 }
 
@@ -624,6 +625,96 @@ BIBLE_BOOKS.forEach(book => {
   });
 });
 
+// Unambiguous abbreviations allowed for Spacebar book auto-complete (never common English words)
+const AMBIGUOUS_SHORT_ALIASES = new Set([
+  'ge', 'ex', 'le', 'nu', 'dt', 'de', 'ru', 'ne', 'es', 'jb', 'pr', 'ec',
+  'is', 'je', 'la', 'da', 'ho', 'jl', 'am', 'ob', 'mi', 'na', 'hb', 'zp',
+  'hg', 'zc', 'ml', 'mt', 'mk', 'lk', 'jn', 'ac', 'ro', 'ga', 'ep', 'ph',
+  'cl', 'jm', 'jd', 're', 'so', 'in', 'he', 'to', 'do', 'be', 'go', 'no',
+  'on', 'or', 'at', 'as', 'us', 'we', 'my', 'by', 'me', 'up', 'an', 'if',
+  'of', 'pro', 'act', 'job', 'mark', 'acts', 'ruth', 'song', 'king', 'kings',
+  'judge', 'judges', 'john', 'luke', 'jude', 'amos', 'joel', 'ezra', 'mat',
+  'mar', 'dan', 'jam', 'pet', 'tit', 'col', 'phi', 'tim', 'num', 'est', 'jud',
+  'cor', 'sam', 'son', 'rev', 'rom', 'gal', 'eph', 'heb', 'hab', 'hos', 'mic',
+  'nah', 'hag', 'mal', 'lam', 'jer', 'isa', 'gen', 'exo', 'lev', 'jos', 'neh',
+  'psa', 'ecc', 'eze', 'oba', 'jon', 'zep', 'zec',
+]);
+
+// Explicit 3+ char Bible book abbreviations that are safe to expand on Spacebar
+const SAFE_SPACE_BOOK_ABBREVIATIONS = new Set([
+  'gen', 'exo', 'exod', 'lev', 'num', 'deut', 'josh', 'judg', 'jdgs',
+  '1sam', '1 sam', '2sam', '2 sam', '1kgs', '1 kgs', '2kgs', '2 kgs',
+  '1chr', '1 chr', '2chr', '2 chr', 'neh', 'esth', 'psa', 'ps', 'psalm',
+  'prov', 'eccl', 'eccles', 'isa', 'jer', 'lam', 'ezek', 'dan', 'hos',
+  'obad', 'mic', 'nah', 'hab', 'zeph', 'hag', 'zech', 'mal', 'matt',
+  'jhn', 'joh', 'rom', '1cor', '1 cor', '2cor', '2 cor', 'gal', 'eph',
+  'phil', 'php', 'col', '1thess', '1 thess', '2thess', '2 thess',
+  '1thes', '1 thes', '2thes', '2 thes', '1tim', '1 tim', '2tim', '2 tim',
+  'phlm', 'heb', 'jas', '1pet', '1 pet', '2pet', '2 pet',
+  '1jn', '1 jn', '2jn', '2 jn', '3jn', '3 jn', '1john', '2john', '3john',
+  '1jhn', '2jhn', '3jhn', 'rev', '1co', '2co', '1ti', '2ti', '1pe', '2pe',
+  '1th', '2th', '1sa', '2sa', '1ki', '2ki', '1ch', '2ch',
+]);
+
+/**
+ * Checks whether the input is an actual Bible book name or a recognized book abbreviation.
+ * Returns null for normal English words or multi-word phrases (so Spacebar will never
+ * auto-insert a Bible book name or chapter colon when typing a phrase/sentence).
+ */
+export function findExactBibleBook(input: string): BibleBook | null {
+  const clean = input.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!clean || clean.length < 2) return null;
+
+  // Multi-word input is only a Bible book if it's a numbered book (1/2/3 ...) or "song of ..."
+  if (
+    clean.includes(' ') &&
+    !/^[1-3]\s+/.test(clean) &&
+    !clean.startsWith('song of')
+  ) {
+    return null;
+  }
+
+  // 1. Exact canonical book name (e.g. "genesis", "john", "psalms", "1 corinthians", "song of solomon")
+  const exactCanonical = BIBLE_BOOKS.find(
+    (b) => b.name.toLowerCase() === clean,
+  );
+  if (exactCanonical) return exactCanonical;
+
+  // 2. Explicit safe Bible book abbreviation in BIBLE_BOOK_MAP
+  if (SAFE_SPACE_BOOK_ABBREVIATIONS.has(clean) && BIBLE_BOOK_MAP[clean]) {
+    return BIBLE_BOOK_MAP[clean];
+  }
+
+  // 3. Exact alias match only if it's >= 3 chars and not an ambiguous short/common word
+  if (
+    clean.length >= 3 &&
+    !AMBIGUOUS_SHORT_ALIASES.has(clean) &&
+    BIBLE_BOOK_MAP[clean]
+  ) {
+    return BIBLE_BOOK_MAP[clean];
+  }
+
+  return null;
+}
+
+/**
+ * Stricter book matcher for Spacebar auto-complete while typing.
+ * Only expands an explicit Bible book abbreviation (e.g. "gen" -> "Genesis", "joh" -> "John", "1cor" -> "1 Corinthians").
+ * Never rewrites non-book words or already-canonical book names.
+ */
+export function findBookAutoCompleteMatch(input: string): BibleBook | null {
+  const clean = input.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!clean || clean.length < 2) return null;
+
+  const matched = findExactBibleBook(clean);
+  if (!matched) return null;
+
+  // If already the canonical name, no rewrite needed
+  if (matched.name.toLowerCase() === clean) return null;
+
+  return matched;
+}
+
 /**
  * Fast helper to find the best BibleBook match for any query or abbreviation
  */
@@ -821,15 +912,25 @@ export function getBibleSuggestions(
   }
 
   // Stage 2: User is typing a book name or abbreviation (e.g. "j", "jo", "ps", "1co", "rom")
+  // Skip noisy book substring matching when input looks like a multi-word sentence/phrase
+  const isMultiWordNonBook =
+    lowerQuery.includes(' ') &&
+    !/^[1-3]\s+/.test(lowerQuery) &&
+    !lowerQuery.startsWith('song of');
+
   const matchedBooks: BibleBook[] = [];
 
-  for (const book of BIBLE_BOOKS) {
-    const bookLower = book.name.toLowerCase();
-    const isNameMatch = bookLower.startsWith(lowerQuery) || bookLower.includes(lowerQuery);
-    const isAliasMatch = book.aliases.some(a => a.startsWith(lowerQuery) || a === lowerQuery);
+  if (!isMultiWordNonBook) {
+    for (const book of BIBLE_BOOKS) {
+      const bookLower = book.name.toLowerCase();
+      const isNameMatch =
+        bookLower.startsWith(lowerQuery) ||
+        (lowerQuery.length >= 3 && bookLower.includes(lowerQuery));
+      const isAliasMatch = book.aliases.some(a => a.startsWith(lowerQuery) || a === lowerQuery);
 
-    if (isNameMatch || isAliasMatch) {
-      matchedBooks.push(book);
+      if (isNameMatch || isAliasMatch) {
+        matchedBooks.push(book);
+      }
     }
   }
 

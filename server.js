@@ -16,6 +16,11 @@ import {
   parsePdfBuffer,
   parseLegacyOfficeBuffer,
 } from "./services/mediaPresentationService.js";
+import {
+  getVoiceAiPublicConfig,
+  saveVoiceAiConfig,
+  analyzeVoiceScripture,
+} from "./services/voiceAiService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1020,6 +1025,554 @@ if (!fs.existsSync(BIBLE_CACHE_DIR)) fs.mkdirSync(BIBLE_CACHE_DIR, { recursive: 
 
 // In-memory cache of loaded full Bible translations
 const loadedBibles = new Map();
+// In-memory cache of fast phrase-search indexes per Bible version
+const bibleSearchIndexes = new Map();
+
+const PHRASE_STOP_WORDS = new Set([
+  "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",
+  "had", "has", "have", "he", "her", "him", "his", "i", "if", "in", "into",
+  "is", "it", "its", "me", "my", "not", "of", "on", "or", "our", "out",
+  "shall", "she", "so", "that", "the", "their", "them", "then", "there",
+  "they", "this", "to", "unto", "up", "us", "was", "we", "were", "what",
+  "when", "which", "who", "will", "with", "ye", "you", "your", "thou",
+  "thee", "thy", "thine",
+]);
+
+const ARCHAIC_WORD_MAP = {
+  thou: "you",
+  thee: "you",
+  ye: "you",
+  thy: "your",
+  thine: "your",
+  hath: "has",
+  hast: "have",
+  doth: "does",
+  dost: "do",
+  art: "are",
+  shalt: "shall",
+  wilt: "will",
+  saith: "says",
+  cometh: "comes",
+  goeth: "goes",
+  maketh: "makes",
+  giveth: "gives",
+  loveth: "loves",
+  liveth: "lives",
+  knoweth: "knows",
+  heareth: "hears",
+  seeth: "sees",
+  walketh: "walks",
+  dwelleth: "dwells",
+  trusteth: "trusts",
+  feareth: "fears",
+  keepeth: "keeps",
+  leadeth: "leads",
+  restoreth: "restores",
+  endureth: "endures",
+  abideth: "abides",
+  believeth: "believes",
+  perish: "perish",
+  unto: "to",
+};
+
+function normalizePhraseText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[’'`]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function canonicalizeSearchToken(token) {
+  return ARCHAIC_WORD_MAP[token] || token;
+}
+
+function getBibleSearchIndex(version) {
+  let code = (version || "KJV").toUpperCase();
+  if (bibleSearchIndexes.has(code)) return bibleSearchIndexes.get(code);
+
+  let full = getLoadedBible(code);
+  if (!full && code !== "KJV") {
+    code = "KJV";
+    if (bibleSearchIndexes.has(code)) return bibleSearchIndexes.get(code);
+    full = getLoadedBible("KJV");
+  }
+  if (!full || !full.books) return null;
+
+  const verses = [];
+  const wordMap = new Map();
+
+  const bookIds = Object.keys(full.books).sort((a, b) => Number(a) - Number(b));
+  for (const bookIdStr of bookIds) {
+    const bookObj = full.books[bookIdStr];
+    if (!bookObj || !bookObj.chapters) continue;
+    const bookId = Number(bookIdStr);
+    const metaBook = BIBLE_BOOKS.find((b) => b.id === bookId);
+    const bookName = metaBook ? metaBook.name : bookObj.name || `Book ${bookId}`;
+
+    const chapterKeys = Object.keys(bookObj.chapters).sort((a, b) => Number(a) - Number(b));
+    for (const chStr of chapterKeys) {
+      const chNum = Number(chStr);
+      const chVerses = bookObj.chapters[chStr];
+      if (!Array.isArray(chVerses)) continue;
+
+      for (const vObj of chVerses) {
+        if (!vObj || !vObj.text) continue;
+        const cleanText = String(vObj.text).replace(/\s+/g, " ").trim();
+        const normalized = normalizePhraseText(cleanText);
+        if (!normalized) continue;
+
+        const rawTokens = normalized.split(" ");
+        const canonTokens = rawTokens.map(canonicalizeSearchToken);
+        const canonText = canonTokens.join(" ");
+        const idx = verses.length;
+
+        verses.push({
+          bookId,
+          bookName,
+          chapter: chNum,
+          verse: vObj.verse,
+          reference: `${bookName} ${chNum}:${vObj.verse}`,
+          text: cleanText,
+          normalized,
+          canonText,
+          canonTokens,
+        });
+
+        const seenInVerse = new Set();
+        for (const tok of canonTokens) {
+          if (tok.length < 2 || seenInVerse.has(tok)) continue;
+          seenInVerse.add(tok);
+          let list = wordMap.get(tok);
+          if (!list) {
+            list = [];
+            wordMap.set(tok, list);
+          }
+          list.push(idx);
+        }
+      }
+    }
+  }
+
+  const index = {
+    version: code,
+    verses,
+    wordMap,
+    wordKeys: Array.from(wordMap.keys()),
+  };
+  bibleSearchIndexes.set(code, index);
+  return index;
+}
+
+function findExactPhraseMatchesInIndex(index, normQuery, canonQuery, limit) {
+  const exactMatches = [];
+  const paddedNorm = ` ${normQuery} `;
+  const paddedCanon = ` ${canonQuery} `;
+  const queryLen = normQuery.length;
+
+  for (let i = 0; i < index.verses.length; i++) {
+    const v = index.verses[i];
+    let score = 0;
+    let matchType = "";
+
+    if (v.normalized.includes(normQuery)) {
+      matchType = "exact";
+      if (` ${v.normalized} `.includes(paddedNorm)) {
+        // Tier 1A: Exact whole-word phrase match in selected version
+        score = 20000;
+        if (v.normalized.startsWith(normQuery)) score += 600;
+      } else {
+        // Tier 1B: Exact substring phrase match (e.g. while typing last word)
+        score = 16500;
+        if (v.normalized.startsWith(normQuery)) score += 400;
+      }
+      // Prefer verses where the matched phrase is a larger portion of the verse
+      score += Math.round((queryLen / Math.max(queryLen, v.normalized.length)) * 500);
+      // Slight tie-breaker for earlier position in verse
+      const pos = v.normalized.indexOf(normQuery);
+      score -= Math.min(120, pos * 0.5);
+    } else if (canonQuery !== normQuery && v.canonText.includes(canonQuery)) {
+      matchType = "exact";
+      if (` ${v.canonText} `.includes(paddedCanon)) {
+        // Tier 1C: Exact whole-word phrase match after archaic/modern normalization
+        score = 14500;
+        if (v.canonText.startsWith(canonQuery)) score += 450;
+      } else {
+        score = 13500;
+      }
+      score += Math.round((canonQuery.length / Math.max(canonQuery.length, v.canonText.length)) * 400);
+    }
+
+    if (score > 0) {
+      exactMatches.push({
+        verseIdx: i,
+        bookId: v.bookId,
+        reference: v.reference,
+        bookName: v.bookName,
+        chapter: v.chapter,
+        verse: v.verse,
+        text: v.text,
+        version: index.version,
+        matchType,
+        score: Math.round(score),
+      });
+    }
+  }
+
+  exactMatches.sort((a, b) => b.score - a.score);
+  return exactMatches.slice(0, limit);
+}
+
+function longestContiguousRun(verseTokens, queryTokens) {
+  let maxRun = 0;
+  for (let i = 0; i < verseTokens.length; i++) {
+    for (let j = 0; j < queryTokens.length; j++) {
+      let run = 0;
+      while (
+        i + run < verseTokens.length &&
+        j + run < queryTokens.length &&
+        (verseTokens[i + run] === queryTokens[j + run] ||
+          (j + run === queryTokens.length - 1 &&
+            queryTokens[j + run].length >= 3 &&
+            verseTokens[i + run].startsWith(queryTokens[j + run])))
+      ) {
+        run++;
+      }
+      if (run > maxRun) maxRun = run;
+    }
+  }
+  return maxRun;
+}
+
+function searchBibleByPhrase(query, version, limit = 8) {
+  const normQuery = normalizePhraseText(query);
+  if (normQuery.length < 2) return [];
+
+  const index = getBibleSearchIndex(version);
+  if (!index) return [];
+
+  const rawQueryTokens = normQuery.split(" ").filter(Boolean);
+  if (rawQueryTokens.length === 0) return [];
+
+  const canonQueryTokens = rawQueryTokens.map(canonicalizeSearchToken);
+  const canonQuery = canonQueryTokens.join(" ");
+
+  // =========================================================================
+  // TIER 1 (HIGHEST PRIORITY): Full-Bible Exact Phrase Scan (never truncated)
+  // =========================================================================
+  const exactResults = findExactPhraseMatchesInIndex(
+    index,
+    normQuery,
+    canonQuery,
+    limit
+  );
+
+  // If we already have enough exact phrase matches, return them immediately!
+  if (exactResults.length >= limit) {
+    return exactResults.map(({ verseIdx, bookId, ...rest }) => rest);
+  }
+
+  const seenRefs = new Set(exactResults.map((r) => r.reference));
+  const combined = [...exactResults];
+
+  // =========================================================================
+  // TIER 1.5: Cross-Version Exact Phrase Fallback (KJV / NIV) for multi-word phrases
+  // e.g. user types NIV phrasing "for i know the plans" while KJV is selected,
+  // or KJV phrasing "i can do all things through christ" while NIV is selected.
+  // =========================================================================
+  if (exactResults.length === 0 && rawQueryTokens.length >= 2) {
+    const fallbackVersions = ["KJV", "NIV", "NKJV"].filter(
+      (v) => v !== index.version
+    );
+    for (const fbVer of fallbackVersions) {
+      const fbIndex = getBibleSearchIndex(fbVer);
+      if (!fbIndex) continue;
+      const fbExact = findExactPhraseMatchesInIndex(
+        fbIndex,
+        normQuery,
+        canonQuery,
+        Math.min(4, limit - combined.length)
+      );
+      for (const hit of fbExact) {
+        if (seenRefs.has(hit.reference)) continue;
+        // Map back to the user's selected version text so it stays consistent
+        const localCh = getLocalChapter(index.version, hit.bookId, hit.chapter);
+        const mappedVerse = Array.isArray(localCh)
+          ? localCh.find((vv) => vv.verse === hit.verse)
+          : null;
+        seenRefs.add(hit.reference);
+        combined.push({
+          reference: hit.reference,
+          bookName: hit.bookName,
+          chapter: hit.chapter,
+          verse: hit.verse,
+          text: mappedVerse ? mappedVerse.text : hit.text,
+          version: mappedVerse ? index.version : hit.version,
+          matchType: "exact",
+          score: 11500 + Math.round((hit.score - 13000) * 0.1),
+        });
+        if (combined.length >= limit) break;
+      }
+      if (combined.length >= limit) break;
+    }
+  }
+
+  // If we have enough exact matches now, return them!
+  if (combined.length >= limit) {
+    combined.sort((a, b) => b.score - a.score);
+    return combined.slice(0, limit).map(({ verseIdx, bookId, ...rest }) => rest);
+  }
+
+  // =========================================================================
+  // TIER 2: Contiguous Sub-Phrase & Closest Ordered Token Match
+  // =========================================================================
+  const nonStopTokens = canonQueryTokens.filter(
+    (t) => t.length >= 2 && !PHRASE_STOP_WORDS.has(t)
+  );
+  const activeTokens = nonStopTokens.length > 0 ? nonStopTokens : canonQueryTokens;
+  const uniqueActive = Array.from(new Set(activeTokens));
+  const lastToken = canonQueryTokens[canonQueryTokens.length - 1];
+
+  const candidateHits = new Map(); // verseIdx -> { matchedTokens: number, idfSum: number }
+  const totalVerses = index.verses.length || 31102;
+
+  for (const tok of uniqueActive) {
+    const postings = index.wordMap.get(tok);
+    const isLast = tok === lastToken && tok.length >= 3;
+    const matchedThisToken = new Set();
+
+    if (postings && postings.length > 0) {
+      const idf = Math.log(1 + totalVerses / (1 + postings.length));
+      for (let i = 0; i < postings.length; i++) {
+        const vIdx = postings[i];
+        matchedThisToken.add(vIdx);
+        let entry = candidateHits.get(vIdx);
+        if (!entry) {
+          entry = { count: 0, idfSum: 0 };
+          candidateHits.set(vIdx, entry);
+        }
+        entry.count += 1;
+        entry.idfSum += idf;
+      }
+    }
+
+    // Prefix matching for last word (still typing) or unseen words — never double-count same verse
+    if (isLast || (!postings && tok.length >= 4)) {
+      let prefixMatchesCount = 0;
+      for (let k = 0; k < index.wordKeys.length; k++) {
+        const key = index.wordKeys[k];
+        if (key !== tok && key.startsWith(tok)) {
+          const pList = index.wordMap.get(key);
+          if (!pList) continue;
+          const idf = Math.log(1 + totalVerses / (1 + pList.length)) * 0.75;
+          for (let i = 0; i < pList.length; i++) {
+            const vIdx = pList[i];
+            if (matchedThisToken.has(vIdx)) continue;
+            matchedThisToken.add(vIdx);
+            let entry = candidateHits.get(vIdx);
+            if (!entry) {
+              entry = { count: 0, idfSum: 0 };
+              candidateHits.set(vIdx, entry);
+            }
+            entry.count += 0.85;
+            entry.idfSum += idf;
+          }
+          prefixMatchesCount++;
+          if (prefixMatchesCount >= 20) break;
+        }
+      }
+    }
+  }
+
+  if (candidateHits.size > 0) {
+    const prelim = Array.from(candidateHits.entries());
+    // Sort by matched token count FIRST, then IDF sum so high-coverage verses are never dropped
+    if (prelim.length > 600) {
+      prelim.sort((a, b) => {
+        if (Math.floor(b[1].count) !== Math.floor(a[1].count)) {
+          return b[1].count - a[1].count;
+        }
+        return b[1].idfSum - a[1].idfSum;
+      });
+      prelim.length = 600;
+    }
+
+    const minRequiredMatches =
+      uniqueActive.length >= 3 ? Math.max(2, Math.ceil(uniqueActive.length * 0.5)) : 1;
+
+    const scored = [];
+    for (let i = 0; i < prelim.length; i++) {
+      const [vIdx, hit] = prelim[i];
+      if (hit.count < minRequiredMatches && exactResults.length > 0) continue;
+
+      const v = index.verses[vIdx];
+      if (seenRefs.has(v.reference)) continue;
+
+      let score = hit.idfSum * 40;
+      const coverage = Math.min(1, hit.count / uniqueActive.length);
+      score += coverage * 1200;
+
+      if (canonQueryTokens.length >= 2) {
+        // Longest contiguous matching phrase run (huge priority for phrase-like matches)
+        const maxRun = longestContiguousRun(v.canonTokens, canonQueryTokens);
+        if (maxRun >= 2) {
+          score += maxRun * 750;
+        }
+
+        let matchedAllCount = 0;
+        let inOrderCount = 0;
+        let firstPos = -1;
+        let lastPos = -1;
+        let cursor = 0;
+
+        for (let t = 0; t < canonQueryTokens.length; t++) {
+          const qt = canonQueryTokens[t];
+          const isLastWord = t === canonQueryTokens.length - 1;
+          let foundAt = -1;
+
+          for (let p = cursor; p < v.canonTokens.length; p++) {
+            const vt = v.canonTokens[p];
+            if (vt === qt || (isLastWord && qt.length >= 3 && vt.startsWith(qt))) {
+              foundAt = p;
+              break;
+            }
+          }
+          if (foundAt !== -1) {
+            inOrderCount++;
+            if (firstPos === -1) firstPos = foundAt;
+            lastPos = foundAt;
+            cursor = foundAt + 1;
+            matchedAllCount++;
+          } else {
+            const anyAt = v.canonTokens.findIndex(
+              (vt) => vt === qt || (isLastWord && qt.length >= 3 && vt.startsWith(qt))
+            );
+            if (anyAt !== -1) matchedAllCount++;
+          }
+        }
+
+        const allCoverage = matchedAllCount / canonQueryTokens.length;
+        const orderRatio = inOrderCount / canonQueryTokens.length;
+        score += allCoverage * 800 + orderRatio * 900;
+
+        if (inOrderCount >= 2 && firstPos !== -1 && lastPos >= firstPos) {
+          const span = lastPos - firstPos + 1;
+          const density = inOrderCount / span;
+          score += density * 700;
+        }
+      }
+
+      score -= Math.min(60, v.text.length * 0.05);
+
+      if (score > 0) {
+        scored.push({
+          reference: v.reference,
+          bookName: v.bookName,
+          chapter: v.chapter,
+          verse: v.verse,
+          text: v.text,
+          version: index.version,
+          matchType: "closest",
+          score: Math.round(score),
+        });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    for (const item of scored) {
+      if (combined.length >= limit) break;
+      combined.push(item);
+    }
+  }
+
+  combined.sort((a, b) => b.score - a.score);
+  return combined.slice(0, limit).map(({ verseIdx, bookId, ...rest }) => rest);
+}
+
+function getReferencePreviewVerses(cleanRef, version) {
+  const refParts = parseRefParts(cleanRef);
+  if (!refParts || !refParts.chapter) return null;
+  const bookInfo = findBibleBook(refParts.bookStr);
+  if (!bookInfo) return null;
+
+  const localVerses = getLocalChapter(version, bookInfo.id, refParts.chapter);
+  if (!localVerses || !Array.isArray(localVerses) || localVerses.length === 0) {
+    return null;
+  }
+
+  const effectiveVersion = (version || "KJV").toUpperCase();
+  if (refParts.verseStart !== null) {
+    const startV = refParts.verseStart;
+    const endV = refParts.verseEnd !== null ? refParts.verseEnd : startV;
+    const matched = localVerses.filter((v) => v.verse >= startV && v.verse <= endV);
+    if (matched.length === 0) return null;
+
+    const combinedText = matched.map((v) => v.text).join(" ");
+    const refStr =
+      endV > startV
+        ? `${bookInfo.name} ${refParts.chapter}:${startV}-${endV}`
+        : `${bookInfo.name} ${refParts.chapter}:${startV}`;
+
+    const previews = [
+      {
+        reference: refStr,
+        bookName: bookInfo.name,
+        chapter: refParts.chapter,
+        verse: startV,
+        text: combinedText,
+        version: effectiveVersion,
+      },
+    ];
+
+    // Also include single-verse previews for adjacent verses (for 2-3 verse range suggestions)
+    const next1 = localVerses.find((v) => v.verse === startV + 1);
+    const next2 = localVerses.find((v) => v.verse === startV + 2);
+    if (endV === startV && next1) {
+      previews.push({
+        reference: `${bookInfo.name} ${refParts.chapter}:${startV}-${startV + 1}`,
+        bookName: bookInfo.name,
+        chapter: refParts.chapter,
+        verse: startV,
+        text: `${matched[0].text} ${next1.text}`,
+        version: effectiveVersion,
+      });
+    }
+    if (endV === startV && next1 && next2) {
+      previews.push({
+        reference: `${bookInfo.name} ${refParts.chapter}:${startV}-${startV + 2}`,
+        bookName: bookInfo.name,
+        chapter: refParts.chapter,
+        verse: startV,
+        text: `${matched[0].text} ${next1.text} ${next2.text}`,
+        version: effectiveVersion,
+      });
+    }
+    return previews;
+  }
+
+  // Chapter-only preview: return verse 1 preview + chapter info
+  const firstVerse = localVerses[0];
+  if (!firstVerse) return null;
+  return [
+    {
+      reference: `${bookInfo.name} ${refParts.chapter}:1`,
+      bookName: bookInfo.name,
+      chapter: refParts.chapter,
+      verse: 1,
+      text: firstVerse.text,
+      version: effectiveVersion,
+    },
+    {
+      reference: `${bookInfo.name} ${refParts.chapter}`,
+      bookName: bookInfo.name,
+      chapter: refParts.chapter,
+      verse: 1,
+      text: firstVerse.text,
+      version: effectiveVersion,
+    },
+  ];
+}
 
 function getLoadedBible(version) {
   const code = (version || "KJV").toUpperCase();
@@ -1219,7 +1772,7 @@ const server = http.createServer((req, res) => {
   }
 
   // CORS preflight for uploads
-  if (req.method === "OPTIONS" && (pathname.startsWith("/api/media/") || pathname.startsWith("/api/presentations/") || pathname.startsWith("/api/uploads/"))) {
+  if (req.method === "OPTIONS" && (pathname.startsWith("/api/media/") || pathname.startsWith("/api/presentations/") || pathname.startsWith("/api/uploads/") || pathname.startsWith("/api/voice/"))) {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
@@ -1496,6 +2049,91 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // Voice AI Config Endpoint (Gemini / OpenAI / Browser switcher & API keys)
+  if (pathname === "/api/voice/config") {
+    if (req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+        if (body.length > 64 * 1024) {
+          req.destroy();
+        }
+      });
+      req.on("end", () => {
+        try {
+          const parsed = JSON.parse(body || "{}");
+          const updated = saveVoiceAiConfig(parsed);
+          res.writeHead(200, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(JSON.stringify({ status: "ok", config: updated }));
+        } catch (e) {
+          res.writeHead(400, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(JSON.stringify({ error: e?.message || "Invalid JSON" }));
+        }
+      });
+      return;
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.end(JSON.stringify({ config: getVoiceAiPublicConfig() }));
+    return;
+  }
+
+  // Voice AI Scripture Extraction Endpoint (Gemini & OpenAI Audio / Hybrid Transcript)
+  if (pathname === "/api/voice/analyze" && req.method === "POST") {
+    let body = "";
+    let tooLarge = false;
+    const MAX_VOICE_BYTES = 6 * 1024 * 1024; // 6 MB safety cap for short audio chunks
+
+    req.on("data", (chunk) => {
+      if (tooLarge) return;
+      body += chunk;
+      if (body.length > MAX_VOICE_BYTES) {
+        tooLarge = true;
+        res.writeHead(413, {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+        });
+        res.end(JSON.stringify({ error: "Audio payload too large (max 6MB)." }));
+        req.destroy();
+      }
+    });
+
+    req.on("end", async () => {
+      if (tooLarge) return;
+      try {
+        const parsed = JSON.parse(body || "{}");
+        const result = await analyzeVoiceScripture(parsed);
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+        });
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        res.writeHead(500, {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+        });
+        res.end(
+          JSON.stringify({
+            error: err?.message || "Voice AI analysis failed.",
+            hasExplicitChapterAndVerse: false,
+            reference: null,
+          }),
+        );
+      }
+    });
+    return;
+  }
+
   // Scripture Status & Available Local Datasets
   if (pathname === "/api/scripture/status") {
     const fullFiles = fs.existsSync(BIBLES_DIR)
@@ -1531,6 +2169,64 @@ const server = http.createServer((req, res) => {
         totalConfiguredVersions: Object.keys(BIBLE_VERSIONS).length,
       })
     );
+    return;
+  }
+
+  // Phrase / Sentence Bible Search & Reference Verse Preview Endpoint
+  if (pathname === "/api/scripture/phrase-search") {
+    const rawQuery = (parsedUrl.searchParams.get("q") || "").trim();
+    const requestedVersion = (parsedUrl.searchParams.get("version") || "KJV").trim().toUpperCase();
+    const limitParam = parseInt(parsedUrl.searchParams.get("limit") || "8", 10);
+    const limit = Math.min(20, Math.max(1, Number.isNaN(limitParam) ? 8 : limitParam));
+
+    const sendJson = (obj) => {
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(JSON.stringify(obj));
+    };
+
+    if (!rawQuery || rawQuery.length < 2) {
+      sendJson({ mode: "empty", version: requestedVersion, results: [] });
+      return;
+    }
+
+    const versionKeys = Object.keys(BIBLE_VERSIONS);
+    const versionRegex = new RegExp(`[\\s,\\(-]+(${versionKeys.join("|")})[\\)\\s]*$`, "i");
+    let version = BIBLE_VERSIONS[requestedVersion] ? requestedVersion : "KJV";
+    let cleanQuery = rawQuery;
+    const vMatch = cleanQuery.match(versionRegex);
+    if (vMatch) {
+      if (!parsedUrl.searchParams.has("version")) {
+        version = vMatch[1].toUpperCase();
+      }
+      cleanQuery = cleanQuery.replace(versionRegex, "").trim();
+    }
+
+    const normalizedRef = cleanQuery
+      .replace(/([a-zA-Z]+)(\d+)(?=[:\s])/g, "$1 $2")
+      .replace(/[-–—:\s]+$/, "")
+      .trim();
+
+    // 1. Check if this is a Bible verse/chapter reference -> return exact scripture preview text
+    const refPreviews = getReferencePreviewVerses(normalizedRef, version);
+    if (refPreviews && refPreviews.length > 0) {
+      sendJson({
+        mode: "reference",
+        version,
+        results: refPreviews,
+      });
+      return;
+    }
+
+    // 2. Otherwise search local Bible by sentence/phrase
+    const phraseResults = searchBibleByPhrase(cleanQuery, version, limit);
+    sendJson({
+      mode: "phrase",
+      version: phraseResults[0]?.version || version,
+      results: phraseResults,
+    });
     return;
   }
 
@@ -1584,8 +2280,34 @@ const server = http.createServer((req, res) => {
     };
 
     if (!refParts || !refParts.chapter) {
+      // Fallback: if user typed a Bible phrase/sentence and pressed Enter, resolve the closest matching verse
+      if (cleanRef.length >= 3) {
+        const phraseMatches = searchBibleByPhrase(cleanRef, version, 1);
+        if (phraseMatches.length > 0) {
+          const best = phraseMatches[0];
+          const bestBook = findBibleBook(best.bookName);
+          if (bestBook) {
+            const chapterVerses = getLocalChapter(version, bestBook.id, best.chapter);
+            if (chapterVerses && chapterVerses.length > 0) {
+              const localResult = formatLocalScriptureResult(
+                version,
+                bestBook,
+                { bookStr: bestBook.name, chapter: best.chapter, verseStart: null, verseEnd: null },
+                chapterVerses
+              );
+              sendJson(200, {
+                ...localResult,
+                matchedFromPhrase: true,
+                matchedReference: best.reference,
+                matchedVerse: best.verse,
+              });
+              return;
+            }
+          }
+        }
+      }
       sendJson(200, {
-        error: `Please include a chapter number (e.g. "${cleanRef} 1" or "${cleanRef} 3:16").`,
+        error: `Please include a chapter number (e.g. "${cleanRef} 1" or "${cleanRef} 3:16") or type a Bible phrase.`,
         reference: cleanRef,
         version,
       });
@@ -1596,8 +2318,34 @@ const server = http.createServer((req, res) => {
     const versionConfig = BIBLE_VERSIONS[version] || BIBLE_VERSIONS["KJV"];
 
     if (!bookInfo) {
+      // Fallback: try phrase search if the book name couldn't be parsed
+      if (cleanRef.length >= 3) {
+        const phraseMatches = searchBibleByPhrase(cleanRef, version, 1);
+        if (phraseMatches.length > 0) {
+          const best = phraseMatches[0];
+          const bestBook = findBibleBook(best.bookName);
+          if (bestBook) {
+            const chapterVerses = getLocalChapter(version, bestBook.id, best.chapter);
+            if (chapterVerses && chapterVerses.length > 0) {
+              const localResult = formatLocalScriptureResult(
+                version,
+                bestBook,
+                { bookStr: bestBook.name, chapter: best.chapter, verseStart: null, verseEnd: null },
+                chapterVerses
+              );
+              sendJson(200, {
+                ...localResult,
+                matchedFromPhrase: true,
+                matchedReference: best.reference,
+                matchedVerse: best.verse,
+              });
+              return;
+            }
+          }
+        }
+      }
       sendJson(200, {
-        error: `Could not parse scripture book in "${cleanRef}". Examples: "John 3:16", "Romans 8:28-39", "Psalm 23:1-6".`,
+        error: `Could not parse scripture book in "${cleanRef}". Examples: "John 3:16", "Romans 8:28-39", or a phrase like "For God so loved".`,
         reference: cleanRef,
         version,
       });
