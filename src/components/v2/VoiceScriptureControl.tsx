@@ -10,16 +10,19 @@ import {
   SlidersHorizontal,
   Loader2,
   X,
+  Terminal,
 } from "lucide-react";
 import {
   UseVoiceScriptureSearchReturn,
   VoiceProvider,
 } from "../../hooks/useVoiceScriptureSearch";
+import { VoiceScriptureConsole } from "./VoiceScriptureConsole";
 
 interface VoiceScriptureControlProps {
   voice: UseVoiceScriptureSearchReturn;
   compact?: boolean;
   onOpenVoiceSettings?: () => void;
+  onLoadDetected?: (formattedRef: string, version?: string | null) => void;
   onGoLiveDetected?: (formattedRef: string, version?: string | null) => void;
 }
 
@@ -51,10 +54,25 @@ export const VoiceScriptureControl: React.FC<VoiceScriptureControlProps> = ({
   voice,
   compact = false,
   onOpenVoiceSettings,
+  onLoadDetected,
   onGoLiveDetected,
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const prevListeningRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // Automatically open the live transcription console when listening starts
+  useEffect(() => {
+    if (voice.isListening && !prevListeningRef.current) {
+      setConsoleOpen(true);
+    }
+    prevListeningRef.current = voice.isListening;
+  }, [voice.isListening]);
+
+  const detectionCount = voice.consoleLogs.filter(
+    (entry) => entry.kind === "detection",
+  ).length;
 
   // Close popover on outside click
   useEffect(() => {
@@ -157,6 +175,68 @@ export const VoiceScriptureControl: React.FC<VoiceScriptureControlProps> = ({
             ? "Voice"
             : `Voice • ${activeMeta.label}`}
         </span>
+      </button>
+
+      {/* Live Transcription & Detection Console Toggle */}
+      <button
+        type="button"
+        onClick={() => setConsoleOpen((prev) => !prev)}
+        title={
+          consoleOpen
+            ? "Hide Voice Transcription & Verse Detection Console"
+            : "Show Voice Transcription & Verse Detection Console"
+        }
+        style={{
+          position: "relative",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: compact ? "26px" : "30px",
+          height: compact ? "28px" : "34px",
+          borderRadius: "7px",
+          border: consoleOpen
+            ? "1px solid #38bdf8"
+            : detectionCount > 0
+            ? "1px solid rgba(52, 211, 153, 0.45)"
+            : "1px solid rgba(255, 255, 255, 0.12)",
+          background: consoleOpen
+            ? "rgba(56, 189, 248, 0.2)"
+            : detectionCount > 0
+            ? "rgba(16, 185, 129, 0.14)"
+            : "rgba(255, 255, 255, 0.05)",
+          color: consoleOpen
+            ? "#38bdf8"
+            : detectionCount > 0
+            ? "#34d399"
+            : "#94a3b8",
+          cursor: "pointer",
+          padding: 0,
+        }}
+      >
+        <Terminal size={13} />
+        {detectionCount > 0 && !consoleOpen && (
+          <span
+            style={{
+              position: "absolute",
+              top: "-4px",
+              right: "-4px",
+              minWidth: "14px",
+              height: "14px",
+              padding: "0 3px",
+              borderRadius: "999px",
+              background: "#10b981",
+              color: "#022c22",
+              fontSize: "9px",
+              fontWeight: 900,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              lineHeight: 1,
+            }}
+          >
+            {detectionCount > 99 ? "99+" : detectionCount}
+          </span>
+        )}
       </button>
 
       {/* Provider & Options Popover Trigger */}
@@ -547,7 +627,32 @@ export const VoiceScriptureControl: React.FC<VoiceScriptureControlProps> = ({
             </div>
           )}
 
-          {/* Footer Action: Configure API Keys */}
+          {/* Footer Action: Open Console + Configure API Keys */}
+          <button
+            type="button"
+            onClick={() => {
+              setPopoverOpen(false);
+              setConsoleOpen(true);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "6px",
+              padding: "7px 10px",
+              borderRadius: "7px",
+              border: "1px solid rgba(56, 189, 248, 0.35)",
+              background: "rgba(56, 189, 248, 0.12)",
+              color: "#7dd3fc",
+              fontSize: "11px",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            <Terminal size={13} color="#38bdf8" />
+            <span>Open Live Transcription Console</span>
+          </button>
+
           {onOpenVoiceSettings && (
             <button
               type="button"
@@ -576,6 +681,15 @@ export const VoiceScriptureControl: React.FC<VoiceScriptureControlProps> = ({
           )}
         </div>
       )}
+
+      {/* Docked Live Transcription & Scripture Detection Console */}
+      <VoiceScriptureConsole
+        voice={voice}
+        isOpen={consoleOpen}
+        onClose={() => setConsoleOpen(false)}
+        onLoadDetected={onLoadDetected}
+        onGoLiveDetected={onGoLiveDetected}
+      />
     </div>
   );
 };

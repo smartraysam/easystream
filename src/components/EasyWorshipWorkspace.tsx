@@ -5823,6 +5823,18 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   voice={voiceScripture}
                   compact
                   onOpenVoiceSettings={onOpenVoiceSettings}
+                  onLoadDetected={(formattedRef, version) => {
+                    setSearchQuery(formattedRef);
+                    setShowSuggestions(false);
+                    setActiveTab("scriptures");
+                    fetchScriptureData(
+                      formattedRef,
+                      version || selectedVersion,
+                      null,
+                      true,
+                      false,
+                    );
+                  }}
                   onGoLiveDetected={(formattedRef, version) => {
                     setSearchQuery(formattedRef);
                     setShowSuggestions(false);

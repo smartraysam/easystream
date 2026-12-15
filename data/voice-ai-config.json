@@ -1,6 +1,6 @@
 {
   "activeProvider": "browser",
-  "captureMode": "hybrid",
+  "captureMode": "audio",
   "geminiModel": "gemini-2.5-flash",
   "openaiTranscribeModel": "gpt-4o-mini-transcribe",
   "openaiChatModel": "gpt-4o-mini",

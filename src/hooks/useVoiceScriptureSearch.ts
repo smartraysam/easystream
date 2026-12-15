@@ -10,6 +10,24 @@ import {
 export type VoiceProvider = "browser" | "gemini" | "openai";
 export type VoiceCaptureMode = "hybrid" | "audio";
 
+export type VoiceConsoleEntryKind =
+  | "system"
+  | "transcript"
+  | "detection"
+  | "ai"
+  | "error";
+
+export interface VoiceConsoleEntry {
+  id: string;
+  timestamp: number;
+  kind: VoiceConsoleEntryKind;
+  text: string;
+  provider: VoiceProvider;
+  reference?: ParsedVoiceScriptureRef;
+  autoWentLive?: boolean;
+  confidence?: number;
+}
+
 export interface VoiceAiPublicConfig {
   activeProvider: VoiceProvider;
   captureMode: VoiceCaptureMode;
@@ -42,7 +60,10 @@ export interface UseVoiceScriptureSearchReturn {
   allowSingleChapterShorthand: boolean;
   config: VoiceAiPublicConfig;
   liveTranscript: string;
+  interimTranscript: string;
+  pendingCandidate: ParsedVoiceScriptureRef | null;
   lastDetectedRef: ParsedVoiceScriptureRef | null;
+  consoleLogs: VoiceConsoleEntry[];
   error: string | null;
   audioLevel: number;
   startListening: () => void;
@@ -54,6 +75,7 @@ export interface UseVoiceScriptureSearchReturn {
   setAllowSingleChapterShorthand: (val: boolean) => void;
   refreshConfig: () => Promise<void>;
   clearError: () => void;
+  clearConsoleLogs: () => void;
 }
 
 const DEFAULT_PUBLIC_CONFIG: VoiceAiPublicConfig = {
@@ -76,6 +98,7 @@ const LS_SINGLE_CHAPTER = "easystream_voice_single_chapter";
 
 const STABILITY_DEBOUNCE_MS = 700;
 const DEDUP_COOLDOWN_MS = 6000;
+const MAX_CONSOLE_LOGS = 200;
 const VAD_THRESHOLD_RMS = 0.016;
 const VAD_SILENCE_STOP_MS = 700;
 const VAD_MAX_CHUNK_MS = 4500;
@@ -150,10 +173,37 @@ export function useVoiceScriptureSearch({
   const [isListening, setIsListening] = useState(false);
   const [isAnalyzingAI, setIsAnalyzingAI] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState("");
+  const [interimTranscript, setInterimTranscript] = useState("");
+  const [pendingCandidate, setPendingCandidate] =
+    useState<ParsedVoiceScriptureRef | null>(null);
   const [lastDetectedRef, setLastDetectedRef] =
     useState<ParsedVoiceScriptureRef | null>(null);
+  const [consoleLogs, setConsoleLogs] = useState<VoiceConsoleEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
+
+  const logSeqRef = useRef(0);
+  const appendConsoleLog = useCallback(
+    (entry: Omit<VoiceConsoleEntry, "id" | "timestamp">) => {
+      logSeqRef.current += 1;
+      const item: VoiceConsoleEntry = {
+        ...entry,
+        id: `vlog_${Date.now()}_${logSeqRef.current}`,
+        timestamp: Date.now(),
+      };
+      setConsoleLogs((prev) => {
+        const next = [...prev, item];
+        return next.length > MAX_CONSOLE_LOGS
+          ? next.slice(next.length - MAX_CONSOLE_LOGS)
+          : next;
+      });
+    },
+    [],
+  );
+
+  const clearConsoleLogs = useCallback(() => {
+    setConsoleLogs([]);
+  }, []);
 
   // Refs for fresh state inside async callbacks
   const onReferenceDetectedRef = useRef(onReferenceDetected);
@@ -240,20 +290,33 @@ export function useVoiceScriptureSearch({
     } catch {}
   }, []);
 
-  const emitValidatedReference = useCallback((ref: ParsedVoiceScriptureRef) => {
-    const now = Date.now();
-    if (
-      lastFiredRef.current &&
-      lastFiredRef.current.key === ref.canonicalKey &&
-      now - lastFiredRef.current.ts < DEDUP_COOLDOWN_MS
-    ) {
-      return;
-    }
+  const emitValidatedReference = useCallback(
+    (ref: ParsedVoiceScriptureRef) => {
+      const now = Date.now();
+      if (
+        lastFiredRef.current &&
+        lastFiredRef.current.key === ref.canonicalKey &&
+        now - lastFiredRef.current.ts < DEDUP_COOLDOWN_MS
+      ) {
+        return;
+      }
 
-    lastFiredRef.current = { key: ref.canonicalKey, ts: now };
-    setLastDetectedRef(ref);
-    onReferenceDetectedRef.current(ref, { autoGoLive: autoGoLiveRef.current });
-  }, []);
+      lastFiredRef.current = { key: ref.canonicalKey, ts: now };
+      setPendingCandidate(null);
+      setLastDetectedRef(ref);
+      const wentLive = autoGoLiveRef.current;
+      appendConsoleLog({
+        kind: "detection",
+        text: `Detected ${ref.formatted}${ref.version ? ` (${ref.version})` : ""}`,
+        provider: providerRef.current,
+        reference: ref,
+        autoWentLive: wentLive,
+        confidence: ref.confidence,
+      });
+      onReferenceDetectedRef.current(ref, { autoGoLive: wentLive });
+    },
+    [appendConsoleLog],
+  );
 
   const scheduleOrEmitReference = useCallback(
     (ref: ParsedVoiceScriptureRef, immediate: boolean) => {
@@ -263,6 +326,7 @@ export function useVoiceScriptureSearch({
           pendingRefTimerRef.current = null;
         }
         pendingCanonicalKeyRef.current = null;
+        setPendingCandidate(null);
         emitValidatedReference(ref);
         return;
       }
@@ -277,9 +341,11 @@ export function useVoiceScriptureSearch({
         clearTimeout(pendingRefTimerRef.current);
       }
       pendingCanonicalKeyRef.current = ref.canonicalKey;
+      setPendingCandidate(ref);
       pendingRefTimerRef.current = setTimeout(() => {
         pendingRefTimerRef.current = null;
         pendingCanonicalKeyRef.current = null;
+        setPendingCandidate(null);
         emitValidatedReference(ref);
       }, STABILITY_DEBOUNCE_MS);
     },
@@ -306,19 +372,37 @@ export function useVoiceScriptureSearch({
         });
         const contentType = res.headers.get("content-type") || "";
         if (!contentType.includes("application/json")) {
-          setError(
-            "Backend server needs a restart (`node server.js`) to enable /api/voice/analyze.",
-          );
+          const msg =
+            "Backend server needs a restart (`node server.js`) to enable /api/voice/analyze.";
+          setError(msg);
+          appendConsoleLog({
+            kind: "error",
+            text: msg,
+            provider: payload.provider,
+          });
           return;
         }
         const data = await res.json();
         if (!res.ok || data.error) {
-          setError(data.error || `AI analysis failed (${res.status})`);
+          const msg = data.error || `AI analysis failed (${res.status})`;
+          setError(msg);
+          appendConsoleLog({
+            kind: "error",
+            text: msg,
+            provider: payload.provider,
+          });
           return;
         }
 
         if (data.transcript) {
           setLiveTranscript(data.transcript);
+          if (payload.audioBase64) {
+            appendConsoleLog({
+              kind: "transcript",
+              text: data.transcript,
+              provider: payload.provider,
+            });
+          }
         }
 
         if (data.hasExplicitChapterAndVerse && data.reference) {
@@ -336,13 +420,19 @@ export function useVoiceScriptureSearch({
           }
         }
       } catch (err: any) {
-        setError(err?.message || "Failed to reach Voice AI endpoint.");
+        const msg = err?.message || "Failed to reach Voice AI endpoint.";
+        setError(msg);
+        appendConsoleLog({
+          kind: "error",
+          text: msg,
+          provider: payload.provider,
+        });
       } finally {
         aiInFlightRef.current = false;
         setIsAnalyzingAI(false);
       }
     },
-    [apiBase, scheduleOrEmitReference],
+    [apiBase, appendConsoleLog, scheduleOrEmitReference],
   );
 
   const cleanupAllEngines = useCallback(() => {
@@ -397,11 +487,21 @@ export function useVoiceScriptureSearch({
   }, []);
 
   const stopListening = useCallback(() => {
+    const wasListening = shouldBeListeningRef.current;
     shouldBeListeningRef.current = false;
     cleanupAllEngines();
+    setInterimTranscript("");
+    setPendingCandidate(null);
     setIsListening(false);
+    if (wasListening) {
+      appendConsoleLog({
+        kind: "system",
+        text: "Listening stopped.",
+        provider: providerRef.current,
+      });
+    }
     onListeningChangeRef.current?.(false, providerRef.current);
-  }, [cleanupAllEngines]);
+  }, [appendConsoleLog, cleanupAllEngines]);
 
   // Listen for global "stop all mics" event (e.g. from V2Header mute pill)
   useEffect(() => {
@@ -486,6 +586,11 @@ export function useVoiceScriptureSearch({
           shouldEscalateTranscriptToAI(combinedWithPrev)
         ) {
           // Escalate ambiguous transcript / self-correction to Gemini or OpenAI
+          appendConsoleLog({
+            kind: "ai",
+            text: `Escalating to ${providerRef.current.toUpperCase()} AI: "${combinedWithPrev}"`,
+            provider: providerRef.current,
+          });
           callVoiceAiAnalyze({
             provider: providerRef.current,
             transcript: combinedWithPrev,
@@ -498,11 +603,19 @@ export function useVoiceScriptureSearch({
           if (rollingBufferRef.current.length > 2) {
             rollingBufferRef.current.shift();
           }
+          setInterimTranscript("");
           setLiveTranscript(primaryText);
+          appendConsoleLog({
+            kind: "transcript",
+            text: primaryText,
+            provider: providerRef.current,
+            confidence: alternatives[0].confidence,
+          });
         }
       }
 
       if (latestInterim) {
+        setInterimTranscript(latestInterim);
         setLiveTranscript(latestInterim);
       }
     };
@@ -554,7 +667,12 @@ export function useVoiceScriptureSearch({
       setIsListening(false);
       onListeningChangeRef.current?.(false, providerRef.current);
     }
-  }, [callVoiceAiAnalyze, cleanupAllEngines, scheduleOrEmitReference]);
+  }, [
+    appendConsoleLog,
+    callVoiceAiAnalyze,
+    cleanupAllEngines,
+    scheduleOrEmitReference,
+  ]);
 
   // Start VAD-gated Direct Audio capture (for Gemini / OpenAI Audio mode)
   const startAudioVadEngine = useCallback(async () => {
@@ -706,7 +824,20 @@ export function useVoiceScriptureSearch({
 
     cleanupAllEngines();
     shouldBeListeningRef.current = true;
+    setInterimTranscript("");
+    setPendingCandidate(null);
     setIsListening(true);
+    const modeLabel =
+      activeProv === "browser"
+        ? "Web Speech API"
+        : activeMode === "audio"
+        ? "Direct Audio VAD"
+        : "Hybrid Local + AI";
+    appendConsoleLog({
+      kind: "system",
+      text: `Listening started (${activeProv.toUpperCase()} • ${modeLabel})`,
+      provider: activeProv,
+    });
     onListeningChangeRef.current?.(true, activeProv);
 
     if (activeProv !== "browser" && activeMode === "audio") {
@@ -715,6 +846,7 @@ export function useVoiceScriptureSearch({
       startSpeechApiEngine();
     }
   }, [
+    appendConsoleLog,
     cleanupAllEngines,
     config.isGeminiConfigured,
     config.isOpenAIConfigured,
@@ -806,7 +938,10 @@ export function useVoiceScriptureSearch({
     allowSingleChapterShorthand,
     config,
     liveTranscript,
+    interimTranscript,
+    pendingCandidate,
     lastDetectedRef,
+    consoleLogs,
     error,
     audioLevel,
     startListening,
@@ -818,5 +953,6 @@ export function useVoiceScriptureSearch({
     setAllowSingleChapterShorthand,
     refreshConfig,
     clearError: () => setError(null),
+    clearConsoleLogs,
   };
 }

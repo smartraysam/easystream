@@ -683,6 +683,11 @@ export const V2ScriptureSearchBar: React.FC<V2ScriptureSearchBarProps> = ({
           <VoiceScriptureControl
             voice={voice}
             onOpenVoiceSettings={onOpenVoiceSettings}
+            onLoadDetected={(formattedRef, version) => {
+              setSearchQuery(formattedRef);
+              setShowSuggestions(false);
+              onFetchScripture(formattedRef, version || selectedVersion, false);
+            }}
             onGoLiveDetected={(formattedRef, version) => {
               setSearchQuery(formattedRef);
               setShowSuggestions(false);
