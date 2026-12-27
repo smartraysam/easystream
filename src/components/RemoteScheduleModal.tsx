@@ -71,6 +71,20 @@ function formatTime(ts: number | null | undefined): string {
   }
 }
 
+async function parseJsonResponse(res: Response): Promise<any> {
+  const text = await res.text();
+  if (/^\s*<!doctype\s+html/i.test(text) || /^\s*<html/i.test(text)) {
+    throw new Error(
+      'Local server returned HTML instead of JSON. Please restart your local server (npm run serve or node server.js) to activate the Remote Sync API.',
+    );
+  }
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(`Invalid JSON response from server (HTTP ${res.status}).`);
+  }
+}
+
 export const RemoteScheduleModal: React.FC<RemoteScheduleModalProps> = ({
   isOpen,
   onClose,
@@ -120,7 +134,7 @@ export const RemoteScheduleModal: React.FC<RemoteScheduleModalProps> = ({
     setLoading(true);
     try {
       const res = await fetch('/api/remote-schedule/config');
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data?.config) {
         applyConfigToState(data.config);
       }
@@ -172,7 +186,7 @@ export const RemoteScheduleModal: React.FC<RemoteScheduleModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!res.ok) {
         throw new Error(data?.error || 'Failed to save configuration.');
       }
@@ -204,7 +218,7 @@ export const RemoteScheduleModal: React.FC<RemoteScheduleModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ force, sessionId: sessionId || 'default' }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data?.config) {
         applyConfigToState(data.config);
       }
@@ -235,7 +249,7 @@ export const RemoteScheduleModal: React.FC<RemoteScheduleModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(key ? { key } : {}),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data?.config) {
         applyConfigToState(data.config);
       }

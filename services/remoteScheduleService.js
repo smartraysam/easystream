@@ -478,27 +478,70 @@ export async function syncRemoteSchedule({
       headers.Authorization = `Bearer ${cfg.apiToken}`;
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    let response;
+    const fetchJsonWithTimeout = async (url) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      let response;
+      try {
+        response = await fetch(url, {
+          method: "GET",
+          headers,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        throw new Error(
+          `Remote server responded with HTTP ${response.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`,
+        );
+      }
+
+      const contentType = (response.headers.get("content-type") || "").toLowerCase();
+      const bodyText = await response.text();
+      if (contentType.includes("text/html") || /^\s*<!doctype\s+html/i.test(bodyText) || /^\s*<html/i.test(bodyText)) {
+        const htmlErr = new Error("HTML_RESPONSE");
+        htmlErr.isHtml = true;
+        throw htmlErr;
+      }
+      try {
+        return JSON.parse(bodyText);
+      } catch {
+        throw new Error("Remote endpoint did not return valid JSON.");
+      }
+    };
+
+    let usedUrl = endpointUrl;
+    let rawJson;
     try {
-      response = await fetch(endpointUrl, {
-        method: "GET",
-        headers,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
+      rawJson = await fetchJsonWithTimeout(endpointUrl);
+    } catch (fetchErr) {
+      // Fallback: if the remote EasyPresenter instance is an older build without /api/schedule/export,
+      // automatically retry against /api/state?session=<remoteSessionId>.
+      if (fetchErr?.isHtml && endpointUrl.includes("/api/schedule/export")) {
+        const fallbackUrl = endpointUrl.replace("/api/schedule/export", "/api/state");
+        try {
+          rawJson = await fetchJsonWithTimeout(fallbackUrl);
+          usedUrl = fallbackUrl;
+        } catch (fallbackErr) {
+          if (fallbackErr?.isHtml) {
+            throw new Error(
+              "Remote URL returned an HTML page instead of JSON. Check that the URL points to a running EasyPresenter server.",
+            );
+          }
+          throw fallbackErr;
+        }
+      } else if (fetchErr?.isHtml) {
+        throw new Error(
+          "Remote URL returned an HTML page instead of JSON. Check that the URL points to a running EasyPresenter server.",
+        );
+      } else {
+        throw fetchErr;
+      }
     }
 
-    if (!response.ok) {
-      const errText = await response.text().catch(() => "");
-      throw new Error(
-        `Remote server responded with HTTP ${response.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`,
-      );
-    }
-
-    const rawJson = await response.json();
     const parsed = parseRemoteResponsePayload(rawJson);
 
     const historyKey = `${parsed.scheduleId}::${parsed.versionHash}`;
@@ -617,7 +660,7 @@ export async function syncRemoteSchedule({
       scheduleId: parsed.scheduleId,
       scheduleName: parsed.scheduleName,
       versionHash: parsed.versionHash,
-      sourceUrl: endpointUrl,
+      sourceUrl: usedUrl,
       remoteSessionId: cfg.remoteSessionId || "default",
       localSessionId: targetSessionId,
       itemCount: parsed.schedule.length,
