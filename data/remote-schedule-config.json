@@ -1,0 +1,37 @@
+{
+  "enabled": true,
+  "remoteUrl": "https://easypresenter.miraisoft.ng/",
+  "remoteSessionId": "default",
+  "localSessionId": "default",
+  "apiToken": "",
+  "exportToken": "",
+  "autoSyncOnStartup": true,
+  "pollIntervalSec": 60,
+  "syncServiceSchedule": true,
+  "syncTimerSlots": false,
+  "loadedHistory": [
+    {
+      "key": "sunday-morning-worship::f0a7e22136d8afff",
+      "scheduleId": "sunday-morning-worship",
+      "scheduleName": "Sunday Morning Service Set",
+      "versionHash": "f0a7e22136d8afff",
+      "sourceUrl": "https://easypresenter.miraisoft.ng/api/schedule/export?session=default",
+      "remoteSessionId": "default",
+      "localSessionId": "default",
+      "itemCount": 1,
+      "slotCount": 5,
+      "loadedAt": 1798404519188,
+      "remoteUpdatedAt": 1797756661897
+    }
+  ],
+  "lastSync": {
+    "checkedAt": 1798404759030,
+    "status": "skipped",
+    "message": "Schedule \"Sunday Morning Service Set\" (f0a7e221) was already loaded previously — skipped.",
+    "scheduleId": "sunday-morning-worship",
+    "scheduleName": "Sunday Morning Service Set",
+    "versionHash": "f0a7e22136d8afff",
+    "itemCount": 1,
+    "slotCount": 5
+  }
+}

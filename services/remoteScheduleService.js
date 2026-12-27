@@ -579,47 +579,116 @@ export async function syncRemoteSchedule({
       };
     }
 
-    // Apply to local session state
+    // Merge into local session state WITHOUT overriding existing local data
     const state = getSession(targetSessionId);
     const appliedParts = [];
+    let addedScheduleItems = 0;
+    let addedTimerSlots = 0;
+
+    const scheduleItemFingerprint = (item) => {
+      const title = String(item?.title || "").trim().toLowerCase();
+      const cat = String(item?.category || "custom").trim().toLowerCase();
+      const linesKey = Array.isArray(item?.lines)
+        ? item.lines.map((l) => String(l ?? "").trim()).join("\n")
+        : "";
+      return `${title}::${cat}::${linesKey}`;
+    };
+
+    const timerSlotFingerprint = (slot) => {
+      const title = String(slot?.title || "").trim().toLowerCase();
+      const dur = Math.round(Number(slot?.durationSec) || 0);
+      const speaker = String(slot?.speaker || "").trim().toLowerCase();
+      return `${title}::${dur}::${speaker}`;
+    };
 
     if (cfg.syncServiceSchedule !== false) {
-      state.currentScheduleId = parsed.scheduleId;
-      state.schedule = parsed.schedule;
+      const localSchedule = Array.isArray(state.schedule) ? [...state.schedule] : [];
+      const existingIds = new Set(localSchedule.map((item) => String(item?.id || "")));
+      const existingFingerprints = new Set(localSchedule.map(scheduleItemFingerprint));
+
+      for (const remoteItem of parsed.schedule) {
+        const fp = scheduleItemFingerprint(remoteItem);
+        if (existingIds.has(remoteItem.id) || existingFingerprints.has(fp)) {
+          continue; // Never overwrite or duplicate existing local items
+        }
+        localSchedule.push(remoteItem);
+        existingIds.add(remoteItem.id);
+        existingFingerprints.add(fp);
+        addedScheduleItems += 1;
+      }
+
+      state.schedule = localSchedule;
+
+      if (!state.currentScheduleId) {
+        state.currentScheduleId = parsed.scheduleId;
+      }
 
       if (!Array.isArray(state.savedSchedules)) {
         state.savedSchedules = [];
       }
-      const existingSavedIdx = state.savedSchedules.findIndex(
-        (s) => s.id === parsed.scheduleId,
+
+      // Keep the active local saved schedule in sync with the merged items
+      const activeSavedIdx = state.savedSchedules.findIndex(
+        (s) => s.id === state.currentScheduleId,
       );
-      const scheduleRecord = {
-        id: parsed.scheduleId,
-        name: parsed.scheduleName,
-        items: parsed.schedule,
-        createdAt:
-          existingSavedIdx >= 0
-            ? state.savedSchedules[existingSavedIdx].createdAt
-            : checkedAt,
-        updatedAt: parsed.remoteUpdatedAt || checkedAt,
-      };
-      if (existingSavedIdx >= 0) {
-        state.savedSchedules[existingSavedIdx] = scheduleRecord;
-      } else {
-        state.savedSchedules.push(scheduleRecord);
+      if (activeSavedIdx >= 0 && addedScheduleItems > 0) {
+        state.savedSchedules[activeSavedIdx] = {
+          ...state.savedSchedules[activeSavedIdx],
+          items: localSchedule,
+          updatedAt: checkedAt,
+        };
       }
 
-      if (state.activeScheduleIndex >= state.schedule.length) {
+      // Add the remote schedule as a saved preset ONLY if its ID does not already exist locally
+      const remoteSavedExists = state.savedSchedules.some(
+        (s) => s.id === parsed.scheduleId,
+      );
+      if (!remoteSavedExists) {
+        state.savedSchedules.push({
+          id: parsed.scheduleId,
+          name: parsed.scheduleName,
+          items: parsed.schedule,
+          createdAt: checkedAt,
+          updatedAt: parsed.remoteUpdatedAt || checkedAt,
+        });
+      }
+
+      if (state.activeScheduleIndex < 0 && state.schedule.length > 0) {
+        state.activeScheduleIndex = 0;
+      } else if (state.activeScheduleIndex >= state.schedule.length) {
         state.activeScheduleIndex = state.schedule.length > 0 ? 0 : -1;
       }
-      appliedParts.push(`${parsed.schedule.length} schedule item${parsed.schedule.length === 1 ? "" : "s"}`);
+
+      appliedParts.push(
+        `+${addedScheduleItems} new schedule item${addedScheduleItems === 1 ? "" : "s"}`,
+      );
     }
 
     if (cfg.syncTimerSlots !== false && parsed.timerSlots.length > 0) {
-      state.timerState.slots = parsed.timerSlots;
-      if (state.timerState.status !== "running") {
+      const localSlots = Array.isArray(state.timerState?.slots)
+        ? [...state.timerState.slots]
+        : [];
+      const hadLocalSlots = localSlots.length > 0;
+      const existingSlotIds = new Set(localSlots.map((slot) => String(slot?.id || "")));
+      const existingSlotFingerprints = new Set(localSlots.map(timerSlotFingerprint));
+
+      for (const remoteSlot of parsed.timerSlots) {
+        const fp = timerSlotFingerprint(remoteSlot);
+        if (existingSlotIds.has(remoteSlot.id) || existingSlotFingerprints.has(fp)) {
+          continue; // Never overwrite or duplicate existing local timer slots
+        }
+        localSlots.push(remoteSlot);
+        existingSlotIds.add(remoteSlot.id);
+        existingSlotFingerprints.add(fp);
+        addedTimerSlots += 1;
+      }
+
+      state.timerState.slots = localSlots;
+
+      // Only initialize active timer fields if local had NO timer slots at all
+      if (!hadLocalSlots && state.timerState.status !== "running" && localSlots.length > 0) {
         state.timerState.activeSlotIndex = 0;
-        const firstSlot = parsed.timerSlots[0];
+        const firstSlot = localSlots[0];
         state.timerState.durationSec = firstSlot.durationSec;
         state.timerState.remainingSec = firstSlot.durationSec;
         state.timerState.title = firstSlot.title;
@@ -628,28 +697,13 @@ export async function syncRemoteSchedule({
         if (typeof firstSlot.warningThresholdSec === "number") {
           state.timerState.warningThresholdSec = firstSlot.warningThresholdSec;
         }
-      } else if (state.timerState.activeSlotIndex >= parsed.timerSlots.length) {
-        state.timerState.activeSlotIndex = Math.max(0, parsed.timerSlots.length - 1);
+      } else if (state.timerState.activeSlotIndex >= localSlots.length) {
+        state.timerState.activeSlotIndex = Math.max(0, localSlots.length - 1);
       }
 
-      if (parsed.timerConfig) {
-        if (typeof parsed.timerConfig.allowOvertime === "boolean") {
-          state.timerState.allowOvertime = parsed.timerConfig.allowOvertime;
-        }
-        if (typeof parsed.timerConfig.autoAdvance === "boolean") {
-          state.timerState.autoAdvance = parsed.timerConfig.autoAdvance;
-        }
-        if (typeof parsed.timerConfig.showNextProgramAlert === "boolean") {
-          state.timerState.showNextProgramAlert = parsed.timerConfig.showNextProgramAlert;
-        }
-        if (typeof parsed.timerConfig.warningThresholdSec === "number") {
-          state.timerState.warningThresholdSec = parsed.timerConfig.warningThresholdSec;
-        }
-        if (typeof parsed.timerConfig.criticalThresholdSec === "number") {
-          state.timerState.criticalThresholdSec = parsed.timerConfig.criticalThresholdSec;
-        }
-      }
-      appliedParts.push(`${parsed.timerSlots.length} timer slot${parsed.timerSlots.length === 1 ? "" : "s"}`);
+      appliedParts.push(
+        `+${addedTimerSlots} new timer slot${addedTimerSlots === 1 ? "" : "s"}`,
+      );
     }
 
     state.updatedAt = checkedAt;
@@ -674,8 +728,8 @@ export async function syncRemoteSchedule({
     );
     cfg.loadedHistory = [historyEntry, ...filteredHistory].slice(0, MAX_HISTORY_ENTRIES);
 
-    const summary = appliedParts.length > 0 ? appliedParts.join(" & ") : "empty schedule";
-    const msg = `Loaded remote schedule "${parsed.scheduleName}" (${summary}).`;
+    const summary = appliedParts.length > 0 ? appliedParts.join(" & ") : "no new items";
+    const msg = `Merged remote schedule "${parsed.scheduleName}" (${summary}; local data preserved).`;
 
     cfg.lastSync = {
       checkedAt,
@@ -684,8 +738,8 @@ export async function syncRemoteSchedule({
       scheduleId: parsed.scheduleId,
       scheduleName: parsed.scheduleName,
       versionHash: parsed.versionHash,
-      itemCount: parsed.schedule.length,
-      slotCount: parsed.timerSlots.length,
+      itemCount: addedScheduleItems,
+      slotCount: addedTimerSlots,
     };
     writeRawConfig(cfg);
 

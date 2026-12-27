@@ -337,7 +337,7 @@ export const RemoteScheduleModal: React.FC<RemoteScheduleModalProps> = ({
                 Remote Schedule Sync
               </div>
               <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                Pull Service Schedule &amp; Timer Rundown from a remote EasyPresenter instance
+                Merge Service Schedule &amp; Timer Rundown from a remote server without overriding local data
               </div>
             </div>
           </div>
