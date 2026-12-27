@@ -12,7 +12,8 @@ import {
   FileText,
   Save,
   Check,
-  Clock
+  Clock,
+  CloudDownload
 } from 'lucide-react';
 import { Schedule, ScheduleItem } from '../types';
 
@@ -27,6 +28,7 @@ interface SchedulePanelProps {
   onLoadSchedule: (scheduleId: string) => void;
   onDeleteSchedule: (scheduleId: string) => void;
   onOpenLibrary: () => void;
+  onOpenRemoteSync?: () => void;
 }
 
 export const SchedulePanel: React.FC<SchedulePanelProps> = ({
@@ -40,6 +42,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   onLoadSchedule,
   onDeleteSchedule,
   onOpenLibrary,
+  onOpenRemoteSync,
 }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [scheduleNameInput, setScheduleNameInput] = useState('');
@@ -123,14 +126,26 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
           <ListOrdered size={14} color="#38bdf8" />
           Service Schedule
         </div>
-        <button 
-          className="btn btn-icon" 
-          onClick={onOpenLibrary}
-          title="Add song or scripture from library"
-          style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}
-        >
-          <Plus size={15} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {onOpenRemoteSync && (
+            <button
+              className="btn btn-icon"
+              onClick={onOpenRemoteSync}
+              title="Remote Schedule Sync"
+              style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc' }}
+            >
+              <CloudDownload size={14} />
+            </button>
+          )}
+          <button 
+            className="btn btn-icon" 
+            onClick={onOpenLibrary}
+            title="Add song or scripture from library"
+            style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}
+          >
+            <Plus size={15} />
+          </button>
+        </div>
       </div>
 
       {/* Schedule Set Selector & Save controls */}

@@ -220,8 +220,82 @@ export const V2CountdownBar: React.FC<V2CountdownBarProps> = ({
             <span>Reset</span>
           </button>
 
-          {/* +1m, -1m, +5m quick adjustments */}
-          <div style={{ display: "flex", gap: "3px", marginLeft: "2px" }}>
+          {/* Quick adjustments: seconds (-10s, -1s, +1s, +10s) & minutes (-1m, +1m, +5m) */}
+          <div style={{ display: "flex", alignItems: "center", gap: "3px", marginLeft: "2px" }}>
+            <button
+              onClick={() => adjustTimer(-10)}
+              style={{
+                padding: "3px 5px",
+                borderRadius: "5px",
+                background: "rgba(56, 189, 248, 0.08)",
+                border: "1px solid rgba(56, 189, 248, 0.2)",
+                color: "#7dd3fc",
+                fontSize: "10px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+              title="Subtract 10 seconds"
+            >
+              -10s
+            </button>
+            <button
+              onClick={() => adjustTimer(-1)}
+              style={{
+                padding: "3px 5px",
+                borderRadius: "5px",
+                background: "rgba(56, 189, 248, 0.08)",
+                border: "1px solid rgba(56, 189, 248, 0.2)",
+                color: "#7dd3fc",
+                fontSize: "10px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+              title="Subtract 1 second"
+            >
+              -1s
+            </button>
+            <button
+              onClick={() => adjustTimer(1)}
+              style={{
+                padding: "3px 5px",
+                borderRadius: "5px",
+                background: "rgba(56, 189, 248, 0.08)",
+                border: "1px solid rgba(56, 189, 248, 0.2)",
+                color: "#7dd3fc",
+                fontSize: "10px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+              title="Add 1 second"
+            >
+              +1s
+            </button>
+            <button
+              onClick={() => adjustTimer(10)}
+              style={{
+                padding: "3px 5px",
+                borderRadius: "5px",
+                background: "rgba(56, 189, 248, 0.08)",
+                border: "1px solid rgba(56, 189, 248, 0.2)",
+                color: "#7dd3fc",
+                fontSize: "10px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+              title="Add 10 seconds"
+            >
+              +10s
+            </button>
+
+            <span
+              style={{
+                width: "1px",
+                height: "14px",
+                background: "rgba(255, 255, 255, 0.12)",
+                margin: "0 2px",
+              }}
+            />
+
             <button
               onClick={() => adjustTimer(-60)}
               style={{

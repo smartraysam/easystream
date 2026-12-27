@@ -21,6 +21,16 @@ import {
   saveVoiceAiConfig,
   analyzeVoiceScripture,
 } from "./services/voiceAiService.js";
+import {
+  getRemoteSchedulePublicConfig,
+  saveRemoteScheduleConfig,
+  clearRemoteScheduleHistory,
+  isExportRequestAuthorized,
+  buildScheduleExportPayload,
+  syncRemoteSchedule,
+  startRemoteScheduleScheduler,
+  stopRemoteScheduleScheduler,
+} from "./services/remoteScheduleService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1771,14 +1781,139 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // CORS preflight for uploads
-  if (req.method === "OPTIONS" && (pathname.startsWith("/api/media/") || pathname.startsWith("/api/presentations/") || pathname.startsWith("/api/uploads/") || pathname.startsWith("/api/voice/"))) {
+  // CORS preflight for uploads & API endpoints
+  if (
+    req.method === "OPTIONS" &&
+    (pathname.startsWith("/api/media/") ||
+      pathname.startsWith("/api/presentations/") ||
+      pathname.startsWith("/api/uploads/") ||
+      pathname.startsWith("/api/voice/") ||
+      pathname.startsWith("/api/schedule/") ||
+      pathname.startsWith("/api/remote-schedule/"))
+  ) {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-File-Name",
+      "Access-Control-Allow-Headers": "Content-Type, X-File-Name, Authorization, X-Schedule-Token",
     });
     res.end();
+    return;
+  }
+
+  // Export Schedule & Timer Rundown Slots for Remote EasyPresenter Sync
+  if (pathname === "/api/schedule/export" && req.method === "GET") {
+    if (!isExportRequestAuthorized(req)) {
+      res.writeHead(401, {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(JSON.stringify({ error: "Unauthorized: invalid or missing schedule export token." }));
+      return;
+    }
+    const sid = (parsedUrl.searchParams.get("session") || "default").trim().toLowerCase() || "default";
+    const payload = buildScheduleExportPayload(getSession(sid), sid);
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.end(JSON.stringify(payload));
+    return;
+  }
+
+  // Remote Schedule Sync Configuration (GET / POST)
+  if (pathname === "/api/remote-schedule/config") {
+    if (req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+        if (body.length > 64 * 1024) req.destroy();
+      });
+      req.on("end", () => {
+        try {
+          const parsed = JSON.parse(body || "{}");
+          const updated = saveRemoteScheduleConfig(parsed);
+          startRemoteScheduleScheduler(getRemoteScheduleDeps(), { runStartupCheck: false });
+          res.writeHead(200, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(JSON.stringify({ status: "ok", config: updated }));
+        } catch (e) {
+          res.writeHead(400, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(JSON.stringify({ error: e?.message || "Invalid JSON" }));
+        }
+      });
+      return;
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.end(JSON.stringify({ config: getRemoteSchedulePublicConfig() }));
+    return;
+  }
+
+  // Trigger Remote Schedule Sync (skips if already loaded unless force: true)
+  if (pathname === "/api/remote-schedule/sync" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 32 * 1024) req.destroy();
+    });
+    req.on("end", () => {
+      let parsed = {};
+      try {
+        parsed = body ? JSON.parse(body) : {};
+      } catch (_) {}
+      syncRemoteSchedule({
+        force: Boolean(parsed.force),
+        sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : null,
+        ...getRemoteScheduleDeps(),
+      })
+        .then((result) => {
+          const code = result.status === "error" ? 502 : 200;
+          res.writeHead(code, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(500, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(JSON.stringify({ status: "error", message: err?.message || "Sync failed" }));
+        });
+    });
+    return;
+  }
+
+  // Clear Loaded Schedule History (all or single entry by key)
+  if (pathname === "/api/remote-schedule/history/clear" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 16 * 1024) req.destroy();
+    });
+    req.on("end", () => {
+      let parsed = {};
+      try {
+        parsed = body ? JSON.parse(body) : {};
+      } catch (_) {}
+      const updated = clearRemoteScheduleHistory(parsed.key || null);
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(JSON.stringify({ status: "ok", config: updated }));
+    });
     return;
   }
 
@@ -2518,6 +2653,26 @@ function broadcast(sessionId = "default") {
   });
 }
 
+function broadcastNotification(sessionId = "default", message = "", variant = "info") {
+  if (!message) return;
+  const targetSessionId = (sessionId || "default").trim().toLowerCase();
+  const payload = JSON.stringify({ type: "notification", message, variant });
+  wss.clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN && (client.sessionId || "default") === targetSessionId) {
+      client.send(payload);
+    }
+  });
+}
+
+function getRemoteScheduleDeps() {
+  return {
+    getSession,
+    saveStoreToDisk,
+    broadcast,
+    broadcastNotification,
+  };
+}
+
 wss.on("connection", (ws, req) => {
   let initialSessionId = "default";
   try {
@@ -2769,6 +2924,7 @@ server.listen(PORT, "0.0.0.0", () => {
     });
   }
   console.log("----------------------------------------------------");
+  startRemoteScheduleScheduler(getRemoteScheduleDeps(), { runStartupCheck: true });
 });
 
 // Graceful shutdown handling for Docker / Coolify restarts
@@ -2806,6 +2962,7 @@ function flushStoreSync() {
 
 const gracefulShutdown = (signal) => {
   console.log(`\nReceived ${signal}, shutting down gracefully...`);
+  stopRemoteScheduleScheduler();
   flushStoreSync();
   wss.close(() => {
     server.close(() => {

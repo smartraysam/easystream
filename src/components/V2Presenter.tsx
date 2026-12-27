@@ -37,6 +37,7 @@ import {
 } from "../data/popularWorshipSongs";
 import { SongBankEditorModal, SongBankEditorItem } from "./SongBankEditorModal";
 import { FormatSettingsModal } from "./FormatSettingsModal";
+import { RemoteScheduleModal } from "./RemoteScheduleModal";
 import { EasyWorshipWorkspace } from "./EasyWorshipWorkspace";
 
 // Subcomponents
@@ -140,6 +141,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
   // Typography & Styling Modal State
   // -------------------------------------------------------------
   const [showTypographyModal, setShowTypographyModal] = useState(false);
+  const [isRemoteScheduleOpen, setIsRemoteScheduleOpen] = useState(false);
   const [formatModalTab, setFormatModalTab] = useState<
     "scripture" | "lyrics" | "layout" | "general" | "voice"
   >("scripture");
@@ -1393,6 +1395,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
           setFormatModalTab(activeTab === "lyrics" ? "lyrics" : "scripture");
           setShowTypographyModal(true);
         }}
+        onOpenRemoteSync={() => setIsRemoteScheduleOpen(true)}
       />
 
       {/* 2. DEDICATED COUNTDOWN TIMER CONTROL BAR */}
@@ -1449,6 +1452,7 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
           liveFeedback={liveFeedback}
           setLiveFeedback={setLiveFeedback}
           onOpenVoiceSettings={handleOpenVoiceSettings}
+          onOpenRemoteSync={() => setIsRemoteScheduleOpen(true)}
           onVoiceListeningChange={(isListening, provider) =>
             setVoiceStatus({ isListening, provider })
           }
@@ -1667,6 +1671,13 @@ export const V2Presenter: React.FC<V2PresenterProps> = ({
         onSave={handleSaveSongFromEditor}
         onSaveAndGoLive={handleSaveAndGoLiveFromEditor}
         onSaveAndAddToSchedule={handleSaveAndAddToScheduleFromEditor}
+      />
+
+      {/* Remote Schedule Sync Modal */}
+      <RemoteScheduleModal
+        isOpen={isRemoteScheduleOpen}
+        onClose={() => setIsRemoteScheduleOpen(false)}
+        sessionId={sessionId}
       />
     </div>
   );

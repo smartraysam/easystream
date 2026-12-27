@@ -14,6 +14,7 @@ import { TimerModal } from './components/TimerModal';
 import { SessionModal } from './components/SessionModal';
 import { V2Presenter } from './components/V2Presenter';
 import { FormatSettingsModal } from './components/FormatSettingsModal';
+import { RemoteScheduleModal } from './components/RemoteScheduleModal';
 import { LibraryItem, ScheduleItem, PresenterLayout } from './types';
 
 export const App: React.FC = () => {
@@ -65,6 +66,7 @@ export const App: React.FC = () => {
   const [isTimerOpen, setIsTimerOpen] = useState(false);
   const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
   const [isFormatSettingsOpen, setIsFormatSettingsOpen] = useState(false);
+  const [isRemoteScheduleOpen, setIsRemoteScheduleOpen] = useState(false);
 
   // Handle adding an item from library to the active schedule
   const handleAddToSchedule = (item: LibraryItem) => {
@@ -219,6 +221,7 @@ export const App: React.FC = () => {
           onLoadSchedule={loadSchedule}
           onDeleteSchedule={deleteSchedule}
           onOpenLibrary={() => setIsLibraryOpen(true)}
+          onOpenRemoteSync={() => setIsRemoteScheduleOpen(true)}
         />
 
         {/* Center Column: Live Monitor, Slide Grid & Playback Transport */}
@@ -327,6 +330,13 @@ export const App: React.FC = () => {
         activeCategory={state.category}
         sampleTitle={state.title}
         sampleVerse={state.lines[state.cur] || ''}
+      />
+
+      {/* Remote Schedule Sync Modal */}
+      <RemoteScheduleModal
+        isOpen={isRemoteScheduleOpen}
+        onClose={() => setIsRemoteScheduleOpen(false)}
+        sessionId={sessionId}
       />
     </div>
   );

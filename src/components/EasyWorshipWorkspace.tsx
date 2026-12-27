@@ -35,6 +35,7 @@ import {
   Eye,
   CheckCircle2,
   Clock,
+  CloudDownload,
 } from "lucide-react";
 import {
   AppState,
@@ -140,6 +141,7 @@ interface EasyWorshipWorkspaceProps {
   liveFeedback: boolean;
   setLiveFeedback: (v: boolean) => void;
   onOpenVoiceSettings?: () => void;
+  onOpenRemoteSync?: () => void;
   onVoiceListeningChange?: (isListening: boolean, provider: VoiceProvider) => void;
 }
 
@@ -164,6 +166,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
   liveFeedback,
   setLiveFeedback,
   onOpenVoiceSettings,
+  onOpenRemoteSync,
   onVoiceListeningChange,
 }) => {
   // -----------------------------------------------------------------
@@ -3053,7 +3056,27 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
               )}
             </div>
 
-            {/* Quick Add Schedule Item Button & Dropdown */}
+            {/* Quick Remote Sync & Add Schedule Item Buttons */}
+            <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+              {onOpenRemoteSync && (
+                <button
+                  onClick={onOpenRemoteSync}
+                  title="Remote Schedule Sync (Pull from Remote Server)"
+                  style={{
+                    background: "rgba(99, 102, 241, 0.14)",
+                    border: "1px solid rgba(129, 140, 248, 0.35)",
+                    color: "#a5b4fc",
+                    borderRadius: "6px",
+                    padding: "4px 6px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <CloudDownload size={13} />
+                </button>
+              )}
             <div ref={addMenuRef} style={{ position: "relative" }}>
               <button
                 onClick={() => setShowAddMenu(!showAddMenu)}
@@ -3314,6 +3337,7 @@ export const EasyWorshipWorkspace: React.FC<EasyWorshipWorkspaceProps> = ({
                   </button>
                 </div>
               )}
+            </div>
             </div>
           </div>
 

@@ -523,8 +523,48 @@ export const TimerModal: React.FC<TimerModalProps> = ({
               </div>
             )}
 
-            {/* Quick Nudges */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {/* Quick Nudges (Seconds & Minutes) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                className="btn btn-icon"
+                onClick={() => onAdjustTimer(-10)}
+                title="Subtract 10 seconds"
+                style={{ width: '38px', height: '34px', fontSize: '11px', fontWeight: 700, color: '#7dd3fc' }}
+              >
+                -10s
+              </button>
+              <button
+                className="btn btn-icon"
+                onClick={() => onAdjustTimer(-1)}
+                title="Subtract 1 second"
+                style={{ width: '34px', height: '34px', fontSize: '11px', fontWeight: 700, color: '#7dd3fc' }}
+              >
+                -1s
+              </button>
+              <button
+                className="btn btn-icon"
+                onClick={() => onAdjustTimer(1)}
+                title="Add 1 second"
+                style={{ width: '34px', height: '34px', fontSize: '11px', fontWeight: 700, color: '#7dd3fc' }}
+              >
+                +1s
+              </button>
+              <button
+                className="btn btn-icon"
+                onClick={() => onAdjustTimer(10)}
+                title="Add 10 seconds"
+                style={{ width: '38px', height: '34px', fontSize: '11px', fontWeight: 700, color: '#7dd3fc' }}
+              >
+                +10s
+              </button>
+              <span
+                style={{
+                  width: '1px',
+                  height: '20px',
+                  background: 'rgba(255, 255, 255, 0.14)',
+                  margin: '0 2px',
+                }}
+              />
               <button
                 className="btn btn-icon"
                 onClick={() => onAdjustTimer(-60)}

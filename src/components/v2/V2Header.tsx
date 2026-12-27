@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   X,
   Mic,
+  CloudDownload,
 } from "lucide-react";
 import { AppState, LiveState } from "../../types";
 import { MonitorStatus } from "../../utils/screenManager";
@@ -25,6 +26,7 @@ interface V2HeaderProps {
   onUpdateLiveState: (update: Partial<LiveState>) => void;
   onOpenDisplay: () => void;
   onOpenSettings: () => void;
+  onOpenRemoteSync?: () => void;
   monitorStatus?: MonitorStatus | null;
   displayPlacementNotice?: { text: string; tone: "success" | "warn" } | null;
   onSelectSecondaryMonitor?: (label: string) => void;
@@ -44,6 +46,7 @@ export const V2Header: React.FC<V2HeaderProps> = ({
   onUpdateLiveState,
   onOpenDisplay,
   onOpenSettings,
+  onOpenRemoteSync,
   monitorStatus,
   displayPlacementNotice,
   onSelectSecondaryMonitor,
@@ -440,6 +443,31 @@ export const V2Header: React.FC<V2HeaderProps> = ({
             margin: "0 2px",
           }}
         />
+
+        {/* Remote Schedule Sync Button */}
+        {onOpenRemoteSync && (
+          <button
+            onClick={onOpenRemoteSync}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "12px",
+              padding: "6px 11px",
+              borderRadius: "8px",
+              background: "rgba(99, 102, 241, 0.14)",
+              border: "1px solid rgba(129, 140, 248, 0.35)",
+              color: "#a5b4fc",
+              fontWeight: 700,
+              cursor: "pointer",
+              transition: "all 0.15s ease",
+            }}
+            title="Configure & sync Service Schedule and Timer Rundown from a remote EasyPresenter server"
+          >
+            <CloudDownload size={14} />
+            <span>Remote Sync</span>
+          </button>
+        )}
 
         {/* General Settings (Scripture & Lyrics Formatting) Button */}
         <button
